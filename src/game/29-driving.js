@@ -1,5 +1,7 @@
 /* ---- player driving ---- */
 const roam = { active: false, y: 0, deck: null, rain: false, gps: null, wp: null, spawn: null, photo: false, mapOpen: false, x: 2.2, z: 200, h: -Math.PI / 2, vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, steer: 0, gear: 1, rpm: 950, shiftT: 0, thr: 0, nos: 1, nosOn: false, drift: false, wheelA: 0, keys: {}, camMode: 0, camH: -Math.PI / 2, shake: 0, chat: false, ph: null, eng: null, smokeT: 0, areaT: 0, meTag: null, saved: null, acc: 0, lat: 0 };
+// let go of every key (opening chat, the map or photo mode, or the window losing focus)
+function releaseKeys() { for (const k in roam.keys) roam.keys[k] = false; }
 const RKEYS = { ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ' ': 'hb', Shift: 'nos', n: 'nos', N: 'nos' };
 // Tyre model: sideways force against slip angle. It builds fast, peaks near 9 degrees and then lets go a
 // little, which is what makes a slide progressive instead of the car turning as if on rails.

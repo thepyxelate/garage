@@ -9,9 +9,12 @@ const EVENTS = [
   { id: 'sky', type: 'sprint', name: 'Skyway Sprint', from: [-560, 640], to: [900, -200], color: '#ffb547' },
   { id: 'drag', type: 'drag', name: 'Drag Strip', at: [200, 640], color: '#ffe066' },
   { id: 'garage', type: 'garage', name: 'Raven RS Garage', at: [-100, 250], color: '#ffffff' },
-  { id: 'hospital', type: 'hospital', name: 'Neon Bay Hospital', at: [100, -60], color: '#ff4d5e' }
+  { id: 'hospital', type: 'hospital', name: 'Neon Bay Hospital', at: [100, -60], color: '#ff4d5e' },
+  { id: 'taxi', type: 'taxi', name: 'Neon Bay Taxi', at: [-300, 40], color: '#ffd23f' }
 ];
-const TYPE_LABEL = { sprint: 'Sprint', circuit: 'Circuit', drift: 'Drift', drag: 'Drag race', garage: 'Garage', hospital: 'Ambulance 103' };
+const TYPE_LABEL = { sprint: 'Sprint', circuit: 'Circuit', drift: 'Drift', drag: 'Drag race', garage: 'Garage', hospital: 'Ambulance 103', taxi: 'Taxi' };
+// job markers: E starts or ends a shift; the prompt text comes from the job
+const JOB_MARKERS = { hospital: () => ambPrompt(), taxi: () => taxiPrompt() };
 const markers = [];
 function eventRoute(def) {
   if (def.ring) {

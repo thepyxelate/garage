@@ -34,7 +34,7 @@ async function startRoam(spawn) {
   for (const p of net.players.values()) { p.buf = []; if (!p.rig) { p.rig = makeLiteRig(p.look, p.color); world.group.add(p.rig); } }
   controls.enabled = false; setSpin(false); tween = null;
   $('stage').classList.add('roaming'); $('roam').hidden = false;
-  tagFor('me'); roam.meTag.nm.textContent = myName;
+  tagFor('me'); roam.meTag.nm.textContent = myName; $('roStyle').textContent = bestDriftTxt();
   for (const p of net.players.values()) tagFor(p.id);
   if (window.ravenConnectNow) window.ravenConnectNow(); // start Firebase now if the idle-time connect hasn't run yet
   net.enter();
@@ -48,7 +48,7 @@ function exitRoam(keepNet) {
   const R = roam; if (!R.active) return;
   if (LOD.prs !== 1) { LOD.prs = 1; renderer.setPixelRatio(LOD.basePR); resize(); }
   speedFx.enabled = false; if (!keepNet) net.exit();
-  if (amb.on) ambShift(false, true);
+  jobsOff();
   endEvent(true); if (R.photo) setPhoto(false); if (R.mapOpen) setMap(false);
   R.active = false; if (R.chat) closeChat(false);
   audioStop();
@@ -87,7 +87,7 @@ function roamFrame(dtRaw) {
     if (c.bot && !c.racing && d > 750) spawnVeh(c, R.x, R.z, 150, 360);
   }
   collideVehicles(); if (!(R.deck && R.y > 0.6)) collideStatic();
-  updateSignals(); fallenFrame(dt); eventFrame(dt); ambFrame(dt); styleUpdate(dt);
+  updateSignals(); fallenFrame(dt); eventFrame(dt); jobsFrame(dt); styleUpdate(dt);
   if (R.rain && world.rainMesh) updateRain(world.rainMesh, dt);
   world.beamPivot.rotation.y += dt * 0.7;
   // bots publish snapshots at 10 Hz, like players on the network would
@@ -237,6 +237,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'Enter') openChat();
   else if (k === 'e' || k === 'E') interact();
   else if (k === 'm' || k === 'M') setMap(true);
+  else if (k === 'g' || k === 'G') thankNearest();
   else if (k === 't' || k === 'T') setRoamRain(!roam.rain);
   else if (k === 'p' || k === 'P') setPhoto(true);
   else if (k === 'c' || k === 'C') roam.camMode = 1 - roam.camMode;
@@ -247,6 +248,19 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault(); e.stopImmediatePropagation();
 }, true);
 window.addEventListener('keyup', (e) => { if (roam.active && RKEYS[e.key]) { roam.keys[RKEYS[e.key]] = false; if (e.key === 'Shift') roam.keys.nos = false; e.preventDefault(); } }, true);
-window.addEventListener('blur', () => { for (const k in roam.keys) roam.keys[k] = false; });
+window.addEventListener('blur', () => { releaseKeys(); });
 $('roQuit').onclick = exitRoam;
 $('chatIn').addEventListener('blur', () => { if (roam.chat) closeChat(false); });
+
+/* ---- touch controls: hold buttons for driving, tap buttons for actions; shown on touch screens only ---- */
+for (const b of $('roPad').querySelectorAll('[data-key]')) {
+  const k = b.dataset.key, set = (on) => { if (!roam.active) return; roam.keys[k] = on; b.classList.toggle('held', on); };
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (audio && audio.ctx.state === 'suspended') audio.ctx.resume().catch(() => {}); try { b.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } set(true); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, () => set(false));
+}
+const PAD_ACTS = { e: () => (ev.phase === 'done' ? closeResult() : interact()), g: () => thankNearest(), m: () => setMap(!roam.mapOpen) };
+for (const b of $('roPad').querySelectorAll('[data-act]')) b.addEventListener('click', () => { if (roam.active) PAD_ACTS[b.dataset.act](); });
+$('roPrompt').addEventListener('click', () => { if (roam.active && !$('roPrompt').dataset.mode) interact(); });
+const touchOn = () => $('stage').classList.add('touch');
+if (window.matchMedia && matchMedia('(pointer: coarse)').matches) touchOn();
+window.addEventListener('touchstart', touchOn, { once: true, passive: true });

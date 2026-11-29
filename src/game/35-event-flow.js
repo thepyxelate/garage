@@ -8,8 +8,9 @@ function placeAtCheckpoint(cp) {
 }
 function startRaceEvent(def, steps, rivals, mySlot = 0) {
   const loop = def.type === 'circuit', pts = routePolyline(steps);
+  roam.infNos = false; // cheats end where racing starts
   Object.assign(ev, { active: def, phase: 'count', t: 3.6, steps, pts, cps: checkpointsFrom(pts), next: 0, lap: 1, laps: def.laps || 1, time: 0, racers: rivals, finished: [], lastCp: null });
-  roam.gps = null; roam.wp = null; roam.gpsR = null;
+  clearGps();
   // starting grid on the first edge of the route
   const st = steps[0], e = st.e, two = LANES_DIR[e.type] === 2, base = st.dir > 0 ? e.lo + 6 : e.hi - 6;
   const span = e.hi - e.lo - 12, slots = two ? [[16, 0], [16, 1], [6, 0], [6, 1]] : [[22, 0], [14, 0], [6, 0], [-2, 0]];
@@ -26,19 +27,23 @@ function startRaceEvent(def, steps, rivals, mySlot = 0) {
   });
   markers.forEach((m) => { m.group.visible = false; });
   $('roEvent').hidden = false; $('roResult').hidden = true;
+  evGhostStart(def);
 }
 function startDrift(def) {
+  roam.infNos = false;
   Object.assign(ev, { active: def, phase: 'count', t: 3.6, steps: null, pts: null, cps: null, racers: [], score: 0, time: 0 });
   markers.forEach((m) => { m.group.visible = false; });
   $('roEvent').hidden = false; $('roResult').hidden = true;
 }
+// a finish line for a 1v1 street race: 700-1300 m away, on the far side of town (not on the island)
+function farFinishNode() {
+  const far = world.nodes.filter((n) => { const d = Math.hypot(n.x - roam.x, n.z - roam.z); return d > 700 && d < 1300 && n.z < 1000; });
+  return far[Math.floor(Math.random() * far.length)] || null;
+}
 function challengeBot(c) {
   const p = net.players.get(c.id), sn = snapToRoad(roam.x, roam.z, roam.h);
   if (!sn) return;
-  // a finish line 700-1300 m away, on the far side of town
-  const from = endNodeOf({ e: sn.e, dir: sn.dir });
-  const far = world.nodes.filter((n) => { const d = Math.hypot(n.x - roam.x, n.z - roam.z); return d > 700 && d < 1300 && n.z < 1000; });
-  const to = far[Math.floor(Math.random() * far.length)]; if (!to) return;
+  const from = endNodeOf({ e: sn.e, dir: sn.dir }), to = farFinishNode(); if (!to) return;
   const rest = routeBetween(from, to); if (!rest) return;
   botSay(c.id, ['You’re on. First to the finish.', 'Let’s see what that build can do.', 'Loser buys the coffee.'][Math.floor(Math.random() * 3)]);
   startRaceEvent({ id: '1v1', type: 'sprint', name: '1v1 vs ' + p.name, color: p.color }, [{ e: sn.e, dir: sn.dir }, ...rest], [c]);
@@ -47,8 +52,8 @@ function interact() {
   if (mp.inv) { mpAccept(); return; }
   if (ev.active) return;
   const pr = ev.prompt; if (!pr) return;
-  if (pr.marker && pr.marker.def.type === 'hospital') { if (!amb.call) ambShift(!amb.on); return; }
-  if (amb.call) { showPop('Finish the emergency call first', 'info'); return; }
+  if (pr.marker && JOB_MARKERS[pr.marker.def.type]) { jobToggle(pr.marker.def.type); return; }
+  if (jobBusy()) { showPop('Finish the current job first', 'info'); return; }
   if (pr.player) { mp.pick = pr.player.id; return; }
   if (pr.bot) { challengeBot(pr.bot); return; }
   const def = pr.marker.def;
@@ -69,7 +74,7 @@ function endEvent(silent) {
   if (ev.mp) { if (!ev.mp.meDone) mpSend(ev.mp.id, { k: 'quit', n: ev.mp.n }); ev.mp = null; mp.race = null; }
   for (const c of ev.racers) { c.racing = false; c.route = null; c.loop = false; c.raceMult = 1; if (c.e) c.vBase = roadSpeed(c.e.type, true) * c.mult; }
   ev.active = null; ev.phase = ''; ev.cps = null; ev.pts = null; ev.racers = [];
-  ev.gates.forEach((g) => { g.visible = false; });
+  ev.gates.forEach((g) => { g.visible = false; }); evGhostStop();
   markers.forEach((m) => { m.group.visible = true; });
   $('roEvent').hidden = true; $('roCount').textContent = '';
   if (silent) $('roResult').hidden = true;
@@ -80,7 +85,10 @@ function showResult(title, sub, rows) {
   const r = $('roResult'); r.replaceChildren();
   r.append(el('h2', '', title), el('p', 'sub', sub));
   const dl = el('dl'); for (const [k, v] of rows) dl.append(el('dt', '', k), el('dd', '', v)); r.append(dl);
-  const b = el('button', 'btn primary'); b.type = 'button'; b.append(el('span', '', 'Continue (Enter)')); b.onclick = closeResult; r.append(b);
+  const rn = restNote(); if (rn) r.append(rn);
+  const row = el('div', 'row');
+  row.append(skewBtn('Continue (Enter)', 'primary', closeResult), skewBtn('Back to garage (Esc)', '', () => { closeResult(); exitRoam(); }));
+  r.append(row);
   r.hidden = false; ev.phase = 'done';
 }
 function progressOf(cpIdx, lap, x, z) {
@@ -94,7 +102,7 @@ function eventFrame(dt) {
     ev.t -= dt; const n = Math.ceil(ev.t - 0.6);
     $('roCount').textContent = ev.t > 0.6 ? String(n) : 'GO!';
     if (ev.t <= 0.6 && ev.phase === 'count') { ev.phase = 'run'; setTimeout(() => { if ($('roCount').textContent === 'GO!') $('roCount').textContent = ''; }, 700); }
-    if (ev.phase === 'count') { renderEventHud(); return; }
+    if (ev.phase === 'count') { if (ev.cps) evGhostFrame(); renderEventHud(); return; }
   }
   if (ev.phase !== 'run') { renderEventHud(); return; }
   ev.time += dt;
@@ -107,6 +115,7 @@ function eventFrame(dt) {
     }
     renderEventHud(); return;
   }
+  evGhostFrame();
   // checkpoints: the player
   const cps = ev.cps, N = cps.length;
   const cp = cps[ev.next];
@@ -145,14 +154,19 @@ function finishPlayer() {
   const ord = ['1ST', '2ND', '3RD', '4TH'][place - 1];
   const rows = [['Time', fmtT(t)]];
   if (def.id !== '1v1') rows.push(['Best', fmtT(best && best < t ? best : t)]);
+  if (evGhostFinish(def.id, t)) rows.push(['Ghost', 'Saved · race it next time']);
   ev.finished.forEach((f, i) => rows.push([(i + 1) + '. ' + f.name, fmtT(f.t)]));
   if (ev.mp && !ev.mp.done) rows.push([ev.mp.name, 'still racing…']);
   showResult(place === 1 ? 'YOU WIN · ' + ord : ord + ' OF ' + n, def.name, rows);
   ev.lastResult = [place === 1 ? 'YOU WIN · ' + ord : ord + ' OF ' + n, def.name, rows.filter((r) => r[1] !== 'still racing…')];
-  if (place === 1) addStyle(1000, 'RACE WIN');
   for (const c of ev.racers) { c.racing = false; c.route = null; c.raceMult = 1; }
   ev.gates.forEach((g) => { g.visible = false; });
+  // a rival bot says something sporting, win or lose
+  const bot = ev.racers.find((c) => c.bot);
+  if (bot && Math.random() < 0.8) setTimeout(() => { if (roam.active) botSay(bot.id, (place === 1 ? GG_LOSE : GG_WIN)[Math.floor(Math.random() * 3)]); }, 1500 + Math.random() * 1500);
 }
+const GG_LOSE = ['Good race! You earned that one.', 'GG. Rematch some time?', 'Clean driving. Respect.'];
+const GG_WIN = ['Good race! You were close.', 'GG. That build has potential.', 'Nice run. Next time is yours.'];
 function renderEventHud() {
   const def = ev.active, box = $('roEvent'); if (!def) return;
   let parts;
@@ -165,6 +179,7 @@ function renderEventHud() {
     parts = [def.name.toUpperCase(), 'POS ' + pos + '/' + (ev.racers.length + 1 + (ev.mp ? 1 : 0))];
     if (ev.laps > 1) parts.push('LAP ' + ev.lap + '/' + ev.laps);
     parts.push('CP ' + Math.min(ev.next, ev.cps.length) + '/' + ev.cps.length, fmtT(ev.time));
+    if (evGhost.delta !== null) parts.push('GHOST ' + (evGhost.delta <= 0 ? '−' : '+') + Math.abs(evGhost.delta).toFixed(1) + ' s');
   }
   const txt = parts.join('   ·   '); if (box.textContent !== txt) box.textContent = txt;
 }
@@ -176,7 +191,7 @@ function markerHud(dt) {
     for (const m of markers) {
       const d = Math.hypot(m.x - R.x, m.z - R.z);
       placeTag(m.tag, m.x, m.y + 6, m.z, 320);
-      if (d < 8 && Math.abs(m.y - R.y) < 3 && sp < 9) pr = { marker: m, text: m.def.type === 'hospital' ? (amb.on ? (amb.call ? (amb.call.phase === 'back' ? 'Patient on board: stop at the entrance' : 'On a call: the GPS leads to the patient') : 'End ambulance shift · ' + livesTxt()) : 'Start ambulance shift: answer emergency calls') : TYPE_LABEL[m.def.type] + ': ' + m.def.name + (m.def.type === 'sprint' || m.def.type === 'circuit' ? ' · 3 rivals' : '') };
+      if (d < 8 && Math.abs(m.y - R.y) < 3 && sp < 9) pr = { marker: m, text: JOB_MARKERS[m.def.type] ? JOB_MARKERS[m.def.type]() : TYPE_LABEL[m.def.type] + ': ' + m.def.name + (m.def.type === 'sprint' || m.def.type === 'circuit' ? ' · 3 rivals' : '') };
     }
     if (!pr && sp < 14) for (const p of net.players.values()) if (p.remote && p.rig && p.rig.visible && p.x !== undefined && Math.hypot(p.x - R.x, p.z - R.z) < 16 && Math.abs((p.y || 0) - R.y) < 3) { pr = { player: p, text: 'Challenge ' + p.name + ' · drag or street race' }; break; }
     if (!pr && sp < 14) for (const c of veh) if (c.bot && !c.racing && Math.hypot(c.x - R.x, c.z - R.z) < 16 && Math.abs((c.y || 0) - R.y) < 3) { pr = { bot: c, text: 'Challenge ' + net.players.get(c.id).name + ' to a 1v1 sprint' }; break; }
@@ -210,7 +225,7 @@ function markerHud(dt) {
   const km = (m) => (m > 999 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m');
   if (!(ev.active && ev.cps) && roam.gps && roam.wp) {
     const r = gpsTrack(dt);
-    if (!r) { roam.gps = null; roam.wp = null; roam.gpsR = null; showPop('ARRIVED', 'info'); }
+    if (!r) { clearGps(); showPop('ARRIVED', 'info'); }
     else {
       tgt = r.tgt; dist = r.left;
       label = r.uturn ? 'TURN AROUND · ' + km(dist) : r.turn && r.turn.d < 250 ? (r.turn.right ? '↱ ' : '↰ ') + (r.turn.sharp ? 'SHARP ' : '') + (r.turn.right ? 'RIGHT' : 'LEFT') + ' ' + Math.round(r.turn.d / 10) * 10 + ' m · ' + km(dist) : km(dist);

@@ -86,7 +86,7 @@
   </div>
   <div class="roam" id="roam" hidden>
     <div class="ro-area" id="roArea">DOWNTOWN</div>
-    <p class="ro-style" id="roStyle">STYLE 0</p>
+    <p class="ro-style" id="roStyle"></p>
     <div class="ro-event" id="roEvent" hidden></div>
     <div class="ro-arrow" id="roArrow" hidden><i aria-hidden="true"></i><span id="roDist"></span></div>
     <p class="ro-count" id="roCount" aria-live="assertive"></p>
@@ -94,7 +94,7 @@
     <div class="ro-pops" id="roPops" aria-live="polite"></div>
     <p class="ro-prompt" id="roPrompt" hidden></p>
     <div class="ro-result result" id="roResult" hidden></div>
-    <div class="bigmap" id="bigmap" hidden><canvas id="bigmapC" width="900" height="1053" aria-label="City map. Click to set a GPS waypoint."></canvas><p>Click to set a GPS waypoint · right-click to clear · <kbd>M</kbd> close</p></div>
+    <div class="bigmap" id="bigmap" hidden><canvas id="bigmapC" width="900" height="1053" aria-label="City map. Click to set a GPS waypoint."></canvas><p>Click to set a GPS waypoint · right-click to clear · <kbd>M</kbd> close <button class="chip-btn" id="mapClose" type="button">Close map</button></p></div>
     <div class="photo-bar"><span>PHOTO MODE · drag to orbit · scroll to zoom</span><button class="chip-btn" id="phSave" type="button" hidden>Save photo</button><button class="chip-btn" id="phExit" type="button">Exit (P)</button></div>
     <canvas id="minimap" width="400" height="400" aria-label="Minimap, north marked N"></canvas>
     <div class="ro-tags" id="roTags" aria-hidden="true"></div>
@@ -103,6 +103,14 @@
       <input type="text" id="chatIn" maxlength="80" placeholder="Say something, Enter to send" autocomplete="off" aria-label="Chat message" hidden>
     </div>
     <div class="ro-speed" aria-label="Speed and gear"><b id="roKmh">0</b><em id="roGear">1</em><span>KM/H</span><div class="ro-nosrow" id="roNosRow">NOS<i><b id="roNos"></b></i></div></div>
+    <div class="ro-pad" id="roPad" aria-label="Touch controls">
+      <div class="ro-pad-steer"><button type="button" class="padbtn" data-key="left" aria-label="Steer left">◀</button><button type="button" class="padbtn" data-key="right" aria-label="Steer right">▶</button></div>
+      <div class="ro-pad-acts"><button type="button" class="padbtn sm" data-act="e" aria-label="Start event or job">E</button><button type="button" class="padbtn sm" data-act="g" aria-label="Say Rahmat to a nearby driver">RAHMAT</button><button type="button" class="padbtn sm" data-act="m" aria-label="Map">MAP</button></div>
+      <div class="ro-pad-pedals">
+        <div class="ro-pad-row"><button type="button" class="padbtn nosb" data-key="nos" aria-label="Nitro, hold">NOS</button><button type="button" class="padbtn" data-key="hb" aria-label="Handbrake, hold">HB</button></div>
+        <div class="ro-pad-row"><button type="button" class="padbtn" data-key="down" aria-label="Brake and reverse, hold">BRAKE</button><button type="button" class="padbtn gas" data-key="up" aria-label="Gas, hold">GAS</button></div>
+      </div>
+    </div>
     <div class="ro-keys">
       <span><kbd>W</kbd><kbd>↑</kbd> Gas</span>
       <span><kbd>S</kbd><kbd>↓</kbd> Brake · reverse</span>
@@ -113,6 +121,7 @@
       <span><kbd>M</kbd> Map</span>
       <span><kbd>H</kbd> Handling</span>
       <span><kbd>Enter</kbd> Chat</span>
+      <span><kbd>G</kbd> Rahmat</span>
       <span><kbd>P</kbd> Photo</span>
       <button class="chip-btn" id="roRain" type="button" aria-pressed="false">Rain: Off</button>
       <button class="chip-btn" id="roQuit" type="button">Garage (Esc)</button>

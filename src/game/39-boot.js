@@ -1,7 +1,7 @@
 /* ---- menu page ---- */
 function renderRoamPicker(p, head, left) {
   left.append(el('div', 'p-name', 'Neon Bay'));
-  head.append(el('div', 'p-desc', 'Drive Neon Bay, a 2 km city: downtown towers, the curved Neon Skyway, the harbor and marina, a suspension bridge to Neon Island, a tunnel and a ring highway. Race from the glowing markers; press Enter to chat.'));
+  head.append(el('div', 'p-desc', 'Drive Neon Bay, a 2 km city: downtown towers, the curved Neon Skyway, the harbor and marina, a suspension bridge to Neon Island, a tunnel and a ring highway. Race from the glowing markers, drive a taxi or an ambulance shift, and press Enter to chat.'));
   const f = el('div', 'form');
   const inp = el('input'); inp.type = 'text'; inp.id = 'roamName'; inp.maxLength = 16; inp.placeholder = 'Your driver name'; inp.value = myName; inp.autocomplete = 'off'; inp.setAttribute('aria-label', 'Driver name');
   f.append(inp, skewBtn('Drive (Enter)', 'primary', () => startRoam()));
@@ -10,7 +10,7 @@ function renderRoamPicker(p, head, left) {
   hm.append(el('span', 'ro-hint', 'Handling:'));
   for (const [id, H] of Object.entries(HANDLING)) hm.append(skewBtn(H.label, id === handling ? 'primary' : '', () => { setHandling(id, true); render(); }));
   const h = el('div', 'form');
-  h.append(el('span', 'ro-hint', 'W/↑ gas · S/↓ brake & reverse · A D/← → steer · Space handbrake · Shift nitro · E start event / challenge · M map & GPS · H handling · T rain · P photo · C camera · R back on road · Enter chat · Esc garage'));
+  h.append(el('span', 'ro-hint', 'W/↑ gas · S/↓ brake & reverse · A D/← → steer · Space handbrake · Shift nitro · E start event / challenge · G say Rahmat to a nearby driver · M map & GPS · H handling · T rain · P photo · C camera · R back on road · Enter chat · Esc garage'));
   p.append(f, hm, h);
 }
 
@@ -79,3 +79,5 @@ renderer.setAnimationLoop((now) => {
     idle(() => warmup(), { timeout: 4000 });
   }
 });
+// dev only (npm run dev): a console handle for poking at the game; Vite drops this from production builds
+if (import.meta.env.DEV) window.raven = { roam, ev, amb, taxi, style, G, restNoteState, thankNearest, world, gpsBuild, evGhost, carRig, THREE, net, markers, veh, cfg, startRoam, exitRoam, interact, ambShift, setWaypoint, showPop, closeResult, startRace, race };

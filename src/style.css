@@ -149,6 +149,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .tyre b { display: block; height: 100%; width: 0; background: #ffb547; }
 .padbtn[hidden], [hidden].padbtn { display: none; }
 .ladder-msg { margin: 0; color: var(--accent); font-weight: 600; }
+.rest-note { margin: 0; padding: 10px 12px; border-left: 3px solid #7fd6ff; background: rgba(127, 214, 255, 0.08); color: var(--fg); line-height: 1.45; }
 #chalOut { width: 100%; }
 .picker { max-height: calc(100% - 150px); overflow-y: auto; scrollbar-width: thin; }
 .btn.locked, .btn:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -215,6 +216,22 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .ro-keys { gap: 12px; font-size: 11.5px; }
 /* on small or short screens the keyboard hints would cover the road: keep only the buttons (hints stay in the menu) */
 @media (max-width: 860px), (max-height: 520px) { .ro-keys > span { display: none; } .ro-keys { padding-block: 6px; } }
+/* touch controls in the city: only on touch screens (the stage gets .touch on the first touch or a coarse pointer) */
+.ro-pad { display: none; }
+.touch .ro-pad { display: block; position: absolute; inset: 0; pointer-events: none; }
+.ro-pad .padbtn { pointer-events: auto; width: 76px; height: 76px; font-size: 16px; }
+.ro-pad .padbtn.held { filter: brightness(1.35); transform: skewX(-10deg) scale(0.95); }
+.ro-pad .padbtn.gas { width: 96px; height: 96px; }
+.ro-pad .padbtn.sm { min-width: 54px; width: auto; padding: 0 10px; height: 46px; font-size: 13px; }
+.ro-pad-steer { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: 58px; display: flex; gap: 12px; }
+.ro-pad-pedals { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: 58px; display: grid; gap: 10px; justify-items: end; }
+.ro-pad-row { display: flex; gap: 10px; align-items: end; }
+.ro-pad-acts { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 112px; display: flex; gap: 8px; }
+.touch .ro-keys > span { display: none; }
+.touch .ro-speed { bottom: auto; top: 232px; right: max(16px, env(safe-area-inset-right, 0px)); padding: 6px 14px 8px; }
+.touch .chat { bottom: 150px; width: min(360px, calc(100% - 140px)); }
+.touch .ro-prompt { pointer-events: auto; cursor: pointer; }
+@media (max-height: 520px) { .touch .ro-speed { top: 16px; right: 236px; } .touch .ro-pad-acts { top: 70px; } .touch .chat { display: none; } }
 .ro-hint { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .ro-style { position: absolute; top: 84px; left: max(24px, env(safe-area-inset-left, 0px)); margin: 0; font: italic 700 13px var(--display); letter-spacing: 0.16em; color: #ffd27a; text-shadow: 0 1px 6px #000; }
 .ro-event { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 520px); padding: 8px 22px; background: var(--glass); border-bottom: 3px solid #ffb547; font: italic 700 14px var(--display); letter-spacing: 0.12em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

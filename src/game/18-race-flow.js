@@ -154,6 +154,7 @@ function finishRace() {
   row('Perfect shifts', me.perfect + ' of ' + me.shifts);
   row('Personal best', newPb ? me.time.toFixed(3) + ' s' : pb ? pb.toFixed(3) + ' s' : '—');
   r.append(dl);
+  const rn = restNote(); if (rn) r.append(rn);
   const rowB = el('div', 'row');
   if (!mo) rowB.append(skewBtn('Race again (R)', 'primary', startRace));
   if (race.mode === 'ladder' && win && ladderNext < LADDER.length && ladderPick !== race.ladderIdx) rowB.append(skewBtn('Next rival (N)', 'primary', () => { startRace(); }));

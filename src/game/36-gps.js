@@ -75,6 +75,7 @@ function gpsPointAt(g, L) {
   const k = (L - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
   return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k];
 }
+function clearGps() { roam.gps = null; roam.wp = null; roam.gpsR = null; }
 function setWaypoint(x, z, quiet) {
   const R = roam, r = gpsBuild(R.x, R.z, R.h, R.y, x, z);
   roam.wp = { x, z }; roam.gpsT = roamT; roam.gpsR = r;
@@ -109,7 +110,7 @@ function gpsTrack(dt) {
 }
 function setMap(on) {
   roam.mapOpen = on; $('bigmap').hidden = !on;
-  for (const k in roam.keys) roam.keys[k] = false;
+  releaseKeys();
   if (on) drawBigMap();
 }
 function drawBigMap() {
@@ -133,4 +134,5 @@ $('bigmapC').addEventListener('click', (e) => {
   const x = (e.clientX - r.left) * cv.width / r.width / sc - 1000, z = (e.clientY - r.top) * cv.height / r.height / sc - 1000;
   setWaypoint(x, z); drawBigMap();
 });
-$('bigmapC').addEventListener('contextmenu', (e) => { e.preventDefault(); roam.gps = null; roam.wp = null; roam.gpsR = null; drawBigMap(); });
+$('mapClose').onclick = () => setMap(false);
+$('bigmapC').addEventListener('contextmenu', (e) => { e.preventDefault(); clearGps(); drawBigMap(); });

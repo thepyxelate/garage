@@ -10,9 +10,7 @@ function mpInvite(m) {
   const n = Math.random().toString(36).slice(2, 7), data = {};
   if (m === 'street') {
     const sn = snapToRoad(roam.x, roam.z, roam.h); if (!sn) { showPop('Get on a road first', 'info'); return; }
-    const from = endNodeOf({ e: sn.e, dir: sn.dir });
-    const far = world.nodes.filter((q) => { const d = Math.hypot(q.x - roam.x, q.z - roam.z); return d > 700 && d < 1300 && q.z < 1000; });
-    const to = far[Math.floor(Math.random() * far.length)]; if (!to || !routeBetween(from, to)) { showPop('No route from here, try another street', 'info'); return; }
+    const from = endNodeOf({ e: sn.e, dir: sn.dir }), to = farFinishNode(); if (!to || !routeBetween(from, to)) { showPop('No route from here, try another street', 'info'); return; }
     Object.assign(data, { e: world.edges.indexOf(sn.e), d: sn.dir, f: world.nodes.indexOf(to) });
   }
   mp.out = { to: p.id, name: p.name, m, n, data, until: roamT + 20 };
@@ -56,11 +54,12 @@ function mpIn(from, json) {
   if (!m || m.to !== myNetId()) return;
   const p = net.players.get(from), name = p ? p.name : 'Driver';
   if (m.k === 'inv') {
-    if (!roam.active || race.active || ev.active || mp.inv || mp.out || !MP_LABEL[m.m]) { mpSend(from, { k: 'busy', n: m.n }); return; }
+    if (!roam.active || race.active || ev.active || jobBusy() || mp.inv || mp.out || !MP_LABEL[m.m]) { mpSend(from, { k: 'busy', n: m.n }); return; }
     mp.inv = { from, name, m: m.m, n: m.n, data: { e: m.e, d: m.d, f: m.f }, until: roamT + 20 };
     showPop(name + ' wants a ' + MP_LABEL[m.m] + '!', 'info');
     return;
   }
+  if (m.k === 'ty') { if (roam.active) thankedBy(name); return; }
   if (m.k === 'acc' && mp.out && mp.out.n === m.n && mp.out.to === from) { const o = mp.out; mp.out = null; mpBegin(from, o.m, o.n, o.data, 'host'); return; }
   if ((m.k === 'dec' || m.k === 'busy') && mp.out && mp.out.n === m.n) { showPop(name + (m.k === 'busy' ? ' is busy' : ' declined'), 'info'); mp.out = null; return; }
   if (m.k === 'inv' || !mp.race || mp.race.n !== m.n) { if (mp.inv && mp.inv.n === m.n && m.k === 'quit') mp.inv = null; return; }

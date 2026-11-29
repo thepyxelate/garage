@@ -1,24 +1,28 @@
-/* ---- style points: drift chains ---- */
-const style = { total: 0, chain: 0, chainT: 0, calm: 0, mult: 1 };
+/* ---- drift chains ----
+   Slide to build a chain; the multiplier grows the longer it lasts, a crash loses it. No running total to grind:
+   the HUD shows your best single chain (kept between sessions), and the drift event scores chains in its arena. */
+const style = { best: +store.get('drift-best', '0') || 0, chain: 0, chainT: 0, calm: 0, mult: 1 };
 function showPop(text, cls = '') {
   const p = el('p', 'pop ' + cls, text); $('roPops').append(p);
   setTimeout(() => p.remove(), 1600);
   while ($('roPops').children.length > 4) $('roPops').firstChild.remove();
 }
 function inArena() { const A = world.ARENA; return roam.x > A[0] && roam.x < A[2] && roam.z > A[1] && roam.z < A[3]; }
-function addStyle(pts, label) {
-  style.total += pts;
+const bestDriftTxt = () => (style.best ? 'BEST DRIFT ' + style.best.toLocaleString() : '');
+function scoreDrift(pts, mult) {
   if (ev.active && ev.active.type === 'drift' && ev.phase === 'run' && inArena()) ev.score += pts;
-  showPop('+' + pts.toLocaleString() + ' ' + label);
-  $('roStyle').textContent = 'STYLE ' + style.total.toLocaleString();
+  const best = pts > style.best && !(amb.call || taxi.fare); // jobs are about driving smooth, not records
+  if (best) { style.best = pts; store.set('drift-best', String(pts)); }
+  showPop('+' + pts.toLocaleString() + ' DRIFT ×' + mult + (best ? ' · NEW BEST' : ''), best ? 'info' : '');
+  $('roStyle').textContent = bestDriftTxt();
 }
 function bankDrift() {
   const pts = Math.round(style.chain * style.mult);
-  if (pts > 60) addStyle(pts, 'DRIFT ×' + style.mult);
+  if (pts > 60) scoreDrift(pts, style.mult);
   style.chain = 0; style.chainT = 0; style.mult = 1; style.calm = 0;
 }
 function crashChain(sev = 5) {
-  ambBump(sev);
+  jobsBump(sev);
   if (style.chain > 60) showPop('CRASHED · DRIFT LOST', 'bad');
   style.chain = 0; style.chainT = 0; style.mult = 1; style.calm = 0;
 }
@@ -35,7 +39,7 @@ function styleUpdate(dt) {
 const photoSaved = {};
 function setPhoto(on) {
   roam.photo = on; $('stage').classList.toggle('photo', on);
-  for (const k in roam.keys) roam.keys[k] = false;
+  releaseKeys();
   if (on) {
     Object.assign(photoSaved, { min: controls.minDistance, max: controls.maxDistance, minP: controls.minPolarAngle, maxP: controls.maxPolarAngle });
     Object.assign(controls, { minDistance: 3, maxDistance: 40, minPolarAngle: 0.1, maxPolarAngle: 1.62 });

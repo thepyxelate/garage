@@ -29,6 +29,16 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('raven-rs-' + k); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('raven-rs-' + k, v); } catch (e) { /* storage unavailable */ } }
 };
+// A natural stopping point: once per session, a result screen late at night (23:00-05:00) or after 90 minutes of play
+// says so, kindly, and says that nothing is lost by stopping. No timers, no lockouts, no streaks to protect.
+const restNoteState = { shown: false, t0: performance.now() };
+function restNote() {
+  if (restNoteState.shown) return null;
+  const h = new Date().getHours(), late = h >= 23 || h < 5, long = performance.now() - restNoteState.t0 > 90 * 60 * 1000;
+  if (!late && !long) return null;
+  restNoteState.shown = true;
+  return el('p', 'rest-note', (late ? 'It is getting late. ' : 'You have been driving for a while. ') + 'This is a good place to stop: your car, records and ratings are saved, and the city will be here tomorrow.');
+}
 let raceTrack = store.get('track', 'strip'), raceDiff = store.get('diff', 'normal'), raceMode = store.get('mode', 'ladder'), traffic = store.get('traffic', 'off') === 'on';
 if (!TRACKS.some((t) => t[0] === raceTrack)) raceTrack = 'strip';
 if (!DIFFS.some((d) => d[0] === raceDiff)) raceDiff = 'normal';

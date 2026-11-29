@@ -23,7 +23,7 @@ index.html              sahifa (menyu, HUD)
 vite.config.js          build sozlamalari va src/game/ qismlarini birlashtiruvchi plagin
 src/main.js             kirish nuqtasi
 src/style.css           ko'rinish
-src/game/               o'yinning o'zi, sohalar bo'yicha 39 ta qism (pastda)
+src/game/               o'yinning o'zi, sohalar bo'yicha qismlarga bo'lingan (pastda)
 src/lib/canvas.js       canvas va tekstura yordamchilari
 src/world/signs.js      shahar yozuvlari: 64 ta biznes dizayni, ikonkalar, billboardlar
 src/audio/voices.js     har bir mashinaning dvigatel ovozi profili va sintez funksiyalari
@@ -37,7 +37,7 @@ database.rules.json     Firebase xavfsizlik qoidalari
 ### src/game/ qanday ishlaydi
 
 O'yin kodi `src/game/NN-nom.js` fayllariga bo'lingan: `00-config.js`, `06-car-geometry.js`, `13-physics.js`,
-`16-audio.js`, `24-world-build.js`, `29-driving.js`, `37-ambulance.js` va hokazo. Bu fayllar bitta umumiy scope'da
+`16-audio.js`, `24-world-build.js`, `29-driving.js`, `37-jobs.js`, `37-taxi.js` va hokazo. Bu fayllar bitta umumiy scope'da
 ishlaydi: `vite.config.js` dagi `raven-game-parts` plagini ularni fayl nomi tartibida birlashtiradi va source map
 beradi. Shuning uchun brauzerdagi xatolar va breakpoint'lar to'g'ri fayl va qatorni ko'rsatadi.
 
@@ -49,6 +49,26 @@ beradi. Shuning uchun brauzerdagi xatolar va breakpoint'lar to'g'ri fayl va qato
 
 Garajdagi **Quality** tugmasi: Auto, High, Medium, Low va **Eco**. Eco rejimi grafikani Low qiladi va shahar hamda
 poygada kadrlarni 30 fps bilan cheklaydi. Noutbuk qizimaydi va batareyani tejaydi.
+
+## Shaharda nima qilish mumkin
+
+- **Poygalar** (sprint, aylana, drift, drag): yorug' markerlar oldida **E** bosing. Sprint va aylana poygalarda eng yaxshi
+  natijangiz **arvoh** (shaffof mashina) bo'lib saqlanadi va keyingi safar o'zingiz bilan poyga qilasiz.
+- **Tez yordam 103** (kasalxona markeri): chaqiruvga boring, bemorni olib, kasalxonaga yetkazing. Tez, lekin silliq
+  haydang. Har chaqiruv oxirida haqiqiy birinchi yordam maslahati chiqadi.
+- **Taksi** (sariq marker): yo'lovchini olib, manzilga yetkazing. Vaqt hisoblanmaydi, faqat **qulaylik**: keskin gaz,
+  keskin tormoz, tez burilish, tezlikni oshirish, drift va urilish yo'lovchini bezovta qiladi. Oxirida yo'lovchi
+  yulduz bilan baholaydi, o'rtacha reytingingiz saqlanadi.
+- **Rahmat** (**G**): yaqin atrofdagi haydovchiga rahmat aytish. Hamma chatda ko'radi, haydovchiga alohida xabar boradi.
+- **Drift**: eng uzun drift zanjiringiz ("BEST DRIFT") saqlanadi. Jami ochko yig'ish yo'q.
+- **Tabiiy to'xtash nuqtasi**: kechasi (23:00 dan keyin) yoki 90 daqiqadan keyin natija oynasi bir marta
+  "dam olish uchun yaxshi payt" deb eslatadi va **Garajga qaytish** tugmasini beradi. Taymer, bloklash va streak yo'q.
+- Chatdagi `/nitro` kodi faqat erkin haydashda ishlaydi, poyga paytida emas.
+
+### Dasturchilar uchun
+
+`npm run dev` rejimida brauzer konsolida `window.raven` bor: `raven.roam`, `raven.taxi`, `raven.startRoam()` va
+hokazo. Production build'da bu yo'q.
 
 ## Firebase multiplayer
 
@@ -73,7 +93,7 @@ poygada kadrlarni 30 fps bilan cheklaydi. Noutbuk qizimaydi va batareyani tejayd
 - Firebase bepul tarifida oylik yuklab olish hajmi cheklangan. Bir xonada o'yinchi ko'p bo'lsa, tez tugaydi. Console'dagi **Usage** bo'limini kuzatib turing.
 - Server hech narsani tekshirmaydi, shuning uchun aldashdan himoya yo'q.
 - Yuklangan `.glb` mashinangiz boshqalarga ko'rinmaydi, ular sizni tanlangan oddiy mashinada ko'radi.
-- Poygalar hozircha faqat botlar bilan. O'yinchilar orasidagi poyga hali yo'q.
+- Shahar poygalari (sprint, aylana, drift) botlar bilan. Boshqa o'yinchining mashinasi yonida **E** bosib 1v1 drag yoki ko'cha poygasiga chaqirish mumkin.
 
 ## GitHub'ga qo'yish
 
