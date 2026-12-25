@@ -108,10 +108,11 @@ function eventFrame(dt) {
   ev.time += dt;
   if (def.type === 'drift') {
     ev.t = Math.max(0, def.time - ev.time);
-    if (ev.t <= 0) {
+    const down = roam.deck === def.road && projectRoad(def.road, R.x, R.z).s > def.to; // reached the foot of the road
+    if (ev.t <= 0 || down) {
       bankDrift(); const best = +store.get(bestKey(def.id), '0') || 0, score = Math.round(ev.score);
       if (score > best) store.set(bestKey(def.id), String(score));
-      showResult(score > best && best ? 'NEW BEST!' : 'TIME!', def.name, [['Score', score.toLocaleString()], ['Best', Math.max(score, best).toLocaleString()]]);
+      showResult(score > best && best ? 'NEW BEST!' : down ? 'RUN COMPLETE' : 'TIME!', def.name, [['Score', score.toLocaleString()], ['Best', Math.max(score, best).toLocaleString()]]);
     }
     renderEventHud(); return;
   }

@@ -12,7 +12,7 @@ function lodUpdate(dt) {
   const L = LOD, cam = camera.position;
   if (!L.lock && dt > 0 && !roam.mapOpen) {
     L.ms += (Math.min(dt, 0.1) * 1000 - L.ms) * 0.06; L.t += dt;
-    if (L.t > 0.5) { L.t = 0; const lo = qLevel === 'low' ? 0.45 : 0.55, hi = qPref === 'eco' ? 0.7 : qLevel === 'low' ? 0.8 : qLevel === 'medium' ? 1 : 1.25; const cap = qPref === 'eco' ? 2 : 1; if (L.ms > 21 * cap) L.k *= 0.94; else if (L.ms < 14.5 * cap) L.k *= 1.03; // eco runs at 30 fps on purpose L.k = clamp(L.k, lo, hi);
+    if (L.t > 0.5) { L.t = 0; const lo = qLevel === 'low' ? 0.45 : 0.55, hi = qPref === 'eco' ? 0.7 : qLevel === 'low' ? 0.8 : qLevel === 'medium' ? 1 : 1.25; const cap = qPref === 'eco' ? 2 : 1; if (L.ms > 21 * cap) L.k *= 0.94; else if (L.ms < 14.5 * cap) L.k *= 1.03; L.k = clamp(L.k, lo, hi); // eco runs at 30 fps on purpose
       const sc = Math.round(clamp(L.k, 0.6, 1) * 10) / 10, now = performance.now();
       if (sc !== L.prs && now - L.prT > 2500) { L.prs = sc; L.prT = now; renderer.setPixelRatio(L.basePR * sc); composer.setPixelRatio(renderer.getPixelRatio()); const cv = renderer.domElement; renderer.setSize(cv.clientWidth, cv.clientHeight, false); composer.setSize(cv.clientWidth, cv.clientHeight); }
     }
@@ -40,6 +40,7 @@ function buildWorld() {
     if (r.type === 'avenue') return !r.isBridge && !r.isle && Math.abs(p.z - 300) < 1 ? 8 : 1;
     return d === 'west' ? 5 : d === 'harbor' ? 6 : d === 'north' ? 7 : d === 'shore' ? 9 : 0;
   };
+  const group = new THREE.Group(); group.visible = false; scene.add(group);
   const chunks = new Map();
   const chunkOf = (x, z) => {
     const cx = clamp(Math.floor((x + 1000) / CH), 0, NCH - 1), cz = clamp(Math.floor((z + 1000) / CH), 0, 10), k = cx * 16 + cz;
@@ -142,10 +143,10 @@ function buildWorld() {
     const p = { x, z, y, ch, ranges, down: false, ...extra }, sh = { t: 1, x, z, r, prop: p };
     props.push(p); addShape(sh);
   };
-  const palm = (x, z, y = 0) => { if (y < 0.3 && nearSky(x, z, x, z, 13)) return; const ry = rnd() * 6.28, sc = 0.85 + rnd() * 0.35, lc = [C_LEAF[0] * (0.8 + rnd() * 0.4), C_LEAF[1], C_LEAF[2]]; knockable(x, z, y, 0.35, () => { place(PG.trunk, x, z, ry, sc, C_TRUNK, y); place(PG.leaves, x, z, ry, sc, lc, y); }); };
+  const palm = (x, z, y = 0) => { if (y < 0.3 && nearSky(x, z, x, z, 13)) return; const ry = rnd() * 6.28, sc = 0.85 + rnd() * 0.35, lc = [C_LEAF[0] * (0.8 + rnd() * 0.4), C_LEAF[1], C_LEAF[2]]; if (MOON.near(x, z, 4)) return; knockable(x, z, y, 0.35, () => { place(PG.trunk, x, z, ry, sc, C_TRUNK, y); place(PG.leaves, x, z, ry, sc, lc, y); }); };
   const tree = (x, z, y = 0) => { if (y < 0.3 && nearSky(x, z, x, z, 13)) return; const ry = rnd() * 6.28, sc = 0.8 + rnd() * 0.5, cc = [0.07 + rnd() * 0.05, 0.17 + rnd() * 0.1, 0.07]; knockable(x, z, y, 0.4, () => { place(TG.trunk, x, z, ry, sc, C_TRUNK, y); place(TG.crown, x, z, ry, sc, cc, y); }); };
   const lamp = (x, z, nx, nz, H, reach, y0 = 0) => {
-    if (y0 < 0.3 && nearSky(x, z, x, z, 13)) return;
+    if (y0 < 0.3 && (nearSky(x, z, x, z, 13) || MOON.near(x, z, 1))) return;
     // pole on the sidewalk (or the deck rail), arm reaching over the road, a glowing head, a pool of light below
     const ch = chunkOf(x, z).city, ang = Math.atan2(nz, nx);
     ch.box(x - 0.09, z - 0.09, x + 0.09, z + 0.09, y0, y0 + H, C_POLE, W0, C_POLE, 0, 0, false);
@@ -816,28 +817,19 @@ function buildWorld() {
     mm.push({ k: 'tunnel', x0: T.x - 12, z0: T.z0, x1: T.x + 12, z1: T.z1 });
   }
 
-  // --- the island: loop road, drift arena with floodlights, palms and a lighthouse ---
-  const ISLE = { x0: -470, z0: 1075, x1: 70, z1: 1300 }, ARENA = [-380, 1132, -20, 1228];
+  // --- the island: loop road, palms and a lighthouse; the marina in its middle and the hill behind it are in 23-lantern-hill.js ---
+  const ISLE = { x0: -470, z0: 1075, x1: 70, z1: 1300 };
   {
-    const c = chunkOf(-200, 1180), A = ARENA;
-    c.road.quad([A[0], 0.05, A[1]], [A[2], 0.05, A[1]], [A[2], 0.05, A[3]], [A[0], 0.05, A[3]], W0, [[0, rowV(3, 0.05)], [22, rowV(3, 0.05)], [22, rowV(3, 0.95)], [0, rowV(3, 0.95)]], W0, [0, 1, 0]);
-    const CONE = lin('#ff7a1a');
-    for (let x = A[0] + 6; x < A[2]; x += 12) for (const z of [A[1] + 3, A[3] - 3]) chunkOf(x, z).city.box(x - 0.25, z - 0.25, x + 0.25, z + 0.25, 0, 0.7, CONE, [CONE[0], CONE[1], CONE[2], 1], CONE);
-    for (const [x, z] of [[A[0], A[1]], [A[2], A[1]], [A[0], A[3]], [A[2], A[3]]]) {
-      const ch = chunkOf(x, z).city; ch.box(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 0, 16, C_POLE, W0, C_POLE, 0, 0, false);
-      ch.box(x - 1.4, z - 1.4, x + 1.4, z + 1.4, 16, 16.6, C_LAMP, glowW(C_LAMP), C_LAMP); circ(x, z, 0.4);
-      for (let k = 0; k < 3; k++) pools.push([x + (x < -200 ? 9 : -9) * (k + 0.6), z + (z < 1180 ? 6 : -6) * (k + 0.6), 16, 0]);
-    }
     const LH = [45, 1282], chL = chunkOf(LH[0], LH[1]).city, LW = lin('#c8c8cc'), LR = lin('#a01c24'), LL = lin('#ffe9b0');
     for (let k = 0; k < 6; k++) { const r0 = 3.2 - k * 0.3, y0 = k * 4.5; chL.box(LH[0] - r0, LH[1] - r0, LH[0] + r0, LH[1] + r0, y0, y0 + 4.5, k % 2 ? LR : LW, W0, k % 2 ? LR : LW); }
     chL.box(LH[0] - 1.6, LH[1] - 1.6, LH[0] + 1.6, LH[1] + 1.6, 27, 29.5, LL, glowW(LL), lin('#2a2a30'));
     rect(LH[0] - 3.4, LH[1] - 3.4, LH[0] + 3.4, LH[1] + 3.4);
     for (let i = 0; i < 90; i++) {
       const x = ISLE.x0 + 8 + rnd() * (ISLE.x1 - ISLE.x0 - 16), z = ISLE.z0 + 8 + rnd() * (ISLE.z1 - ISLE.z0 - 16);
-      if ((x > A[0] - 4 && x < A[2] + 4 && z > A[1] - 4 && z < A[3] + 4) || nearRoad(x, z, 3) || Math.hypot(x - LH[0], z - LH[1]) < 8) continue;
+      if ((x > MARINA[0] && x < MARINA[2] && z > MARINA[1] && z < MARINA[3]) || nearRoad(x, z, 3) || Math.hypot(x - LH[0], z - LH[1]) < 8) continue;
       palm(x, z);
     }
-    mm.push({ k: 'isle', x0: ISLE.x0, z0: ISLE.z0, x1: ISLE.x1, z1: ISLE.z1 }, { k: 'arena', x0: A[0], z0: A[1], x1: A[2], z1: A[3] });
+    mm.push({ k: 'isle', x0: ISLE.x0, z0: ISLE.z0, x1: ISLE.x1, z1: ISLE.z1 });
   }
 
   // --- the Raven RS garage sign on Westside's x = -100 street ---
@@ -847,16 +839,19 @@ function buildWorld() {
     signs.push({ x: gx, z: gz, tx: 0, tz: 1, half: 4, y0: 7, y1: 11, panel: 2 });
   }
 
+  buildMoonGate({ chunkOf, mm, group });
+  buildHill({ chunkOf, rect, mm, group });
+
   // --- collision: buildings are in; add the sea (with the pier and the island cut out) and the edge of the world ---
   rect(-1030, 705, -470, 1330); rect(-470, 705, 70, 1075); rect(-470, 1300, 70, 1330); rect(70, 705, 460, 1330); rect(460, 785, 800, 1330); rect(800, 705, 1030, 1330);
   rect(-1030, -1030, -985, 1330); rect(985, -1030, 1030, 1330); rect(-1030, -1030, 1030, -985);
 
   mark();
   // --- meshes ---
-  const group = new THREE.Group(); group.visible = false; scene.add(group);
   const cityMat = cityMaterial(windowData());
   const roadMat = new THREE.MeshStandardMaterial({ map: roadAtlas(), roughness: 0.78, metalness: 0.0, envMapIntensity: 0.8 });
   roadMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = diffuseColor.rgb * 0.8 + 0.13;'); }; // the atlas is painted very dark; lift it so the street reads against the kerbs
+  finishHill(cityMat, group);
   const cmeshes = [];
   for (const c of chunks.values()) {
     const g = new THREE.Group(); g.userData.cx = c.x; g.userData.cz = c.z;
@@ -879,10 +874,11 @@ function buildWorld() {
   beach.rotation.x = -Math.PI / 2; beach.position.set(0, 0.02, 677.5); group.add(beach);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 1800), new THREE.MeshStandardMaterial({ color: '#081428', roughness: 0.06, metalness: 0.65, envMapIntensity: 1.05 }));
   sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.35, 705 + 900); group.add(sea);
-  const isleG = new THREE.Mesh(new THREE.PlaneGeometry(ISLE.x1 - ISLE.x0, ISLE.z1 - ISLE.z0), new THREE.MeshStandardMaterial({ color: '#111a13', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }));
-  isleG.rotation.x = -Math.PI / 2; isleG.position.set((ISLE.x0 + ISLE.x1) / 2, 0, (ISLE.z0 + ISLE.z1) / 2); group.add(isleG);
-  const sand = new THREE.Mesh(new THREE.PlaneGeometry(ISLE.x1 - ISLE.x0 + 30, ISLE.z1 - ISLE.z0 + 30), beach.material);
-  sand.rotation.x = -Math.PI / 2; sand.position.set((ISLE.x0 + ISLE.x1) / 2, -0.1, (ISLE.z0 + ISLE.z1) / 2); group.add(sand);
+  { // the island's grass and its sand rim, each in four strips around the marina's water
+    const grass = new THREE.MeshStandardMaterial({ color: '#111a13', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }), [mx0, mz0, mx1, mz1] = MARINA;
+    const strip = (x0, z0, x1, z1, y, m) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), m); q.rotation.x = -Math.PI / 2; q.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); group.add(q); };
+    for (const [e, y, m] of [[0, 0, grass], [15, -0.1, beach.material]]) { const x0 = ISLE.x0 - e, z0 = ISLE.z0 - e, x1 = ISLE.x1 + e, z1 = ISLE.z1 + 4; strip(x0, z0, x1, mz0, y, m); strip(x0, mz1, x1, z1, y, m); strip(x0, mz0, mx0, mz1, y, m); strip(mx1, mz0, x1, mz1, y, m); }
+  }
   // text billboards: one atlas, three meshes by how the sign is lit (neon tubes, backlit boxes, painted boards)
   const sbufs = { neon: new GeoBuf(), box: new GeoBuf(), paint: new GeoBuf() };
   for (const g of signs) {
@@ -910,7 +906,7 @@ function buildWorld() {
   const bm = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe2a0').multiplyScalar(0.22), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   for (const r of [0, Math.PI]) { const m = new THREE.Mesh(bg, bm); m.rotation.y = r; beamPivot.add(m); }
   // sky, moon and hills ride with the camera
-  const far = new THREE.Group(); group.add(far);
+  const far = new THREE.Group(); group.add(far); let cloudMat = null;
   const skyT = skyTexture([[0, '#16234f'], [0.22, '#2f4686'], [0.36, '#6f6aa6'], [0.44, '#c98a92'], [0.485, '#ffb37a'], [0.5, '#ffd09a'], [0.507, '#8a7078'], [1, '#4a4048']]);
   const SUN = new THREE.Vector3(-0.78, 0.2, 0.42).normalize();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(820, 32, 16), new THREE.MeshBasicMaterial({ map: skyT, side: THREE.BackSide, fog: false, depthWrite: false }));
@@ -957,7 +953,7 @@ function buildWorld() {
       for (let j = 0, n = 3 + Math.floor(rnd() * 4); j < n; j++) { const b = new THREE.IcosahedronGeometry(1, 0); b.scale(16 + rnd() * 22, 7 + rnd() * 7, 12 + rnd() * 16); b.translate(cx + (j - n / 2) * 18 + rnd() * 8, cy + rnd() * 6, cz + rnd() * 14); cl.push(b.toNonIndexed()); }
     }
     const clouds = new THREE.Mesh(mergeGeometries(cl), new THREE.MeshStandardMaterial({ color: '#e0a090', emissive: '#6a3c48', roughness: 1, flatShading: true, fog: false }));
-    clouds.frustumCulled = false; far.add(clouds);
+    clouds.frustumCulled = false; far.add(clouds); cloudMat = clouds.material;
   }
   // night light: a bluish sky fill bright enough to show the facade colours, a cool moon
   group.add(new THREE.HemisphereLight('#a8bcf0', '#7c685c', 1.5));
@@ -969,7 +965,8 @@ function buildWorld() {
   const env = pmrem.fromScene(es, 0.03).texture;
   mark();
 
-  Object.assign(world, { built: true, roads, nodes, edges, group, far, env, cmeshes, hash, HC, mm, props, fog: new THREE.Fog('#c79c96', 70, 620), bg: new THREE.Color('#c79c96'), roadMat, cityMat, sigHeads, sigMesh, beamPivot, ARENA });
+  Object.assign(world, { built: true, roads, nodes, edges, group, far, env, cmeshes, hash, HC, mm, props, fog: new THREE.Fog('#c79c96', 70, 620), bg: new THREE.Color('#c79c96'), roadMat, cityMat, sigHeads, sigMesh, beamPivot, seaMat: sea.material, cloudMat });
+  joinMoonRoad();
   drawWorldMap(); mark();
   world.timings = TT.slice(1).map((t, i) => Math.round(t - TT[i]));
 }

@@ -25,7 +25,7 @@ function roadLayout() {
   ring.hAt = (s) => { const p = rPoint(ring, s); return Math.abs(p.z + 900) < 0.5 ? viaductH(p.x) : 0; };
   bridge.hAt = (s) => bridgeH(640 + s);
   sky.hAt = (s) => skyH(s, sky.len);
-  ELEVATED = roads.filter((r) => r.hAt);
+  ELEVATED = [...roads.filter((r) => r.hAt), MOON.road];
   for (const r of roads) r.axis = r.closed ? null : (r.pts[0][0] === r.pts[r.pts.length - 1][0] ? 'ns' : 'ew');
   return { roads, XL, ZB: [...ZL, 640] };
 }

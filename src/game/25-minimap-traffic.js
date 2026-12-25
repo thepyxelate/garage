@@ -1,12 +1,13 @@
 /* ---- minimap image, drawn once ---- */
+const WORLD_H = 2700; // the map runs from z = -1000 to the back of Lantern Hill
 function drawWorldMap() {
-  const N = 1024, s = N / 2000, H = Math.round(2340 * s), c = mkCanvas(N, H), g = c.getContext('2d');
+  const N = 1024, s = N / 2000, H = Math.round(WORLD_H * s), c = mkCanvas(N, H), g = c.getContext('2d');
   const P = (x, z) => [(x + 1000) * s, (z + 1000) * s];
   g.fillStyle = '#0d0f17'; g.fillRect(0, 0, N, H);
   g.fillStyle = '#0c2440'; g.fillRect(0, (705 + 1000) * s, N, H);
   g.fillStyle = '#3a2f2c'; g.fillRect(0, (650 + 1000) * s, N, 55 * s);
   for (const it of world.mm) if (it.k !== 'road' && it.k !== 'deck') {
-    g.fillStyle = ({ park: '#123020', bld: '#262a3a', isle: '#16261a', arena: '#2a2a33', tunnel: '#1b3322' })[it.k] || '#171a24';
+    g.fillStyle = ({ park: '#123020', bld: '#262a3a', isle: '#16261a', hill: '#3b3350', basin: '#2b6f94', tunnel: '#1b3322' })[it.k] || '#171a24';
     const [x0, z0] = P(it.x0, it.z0); g.fillRect(x0, z0, (it.x1 - it.x0) * s, (it.z1 - it.z0) * s);
   }
   g.lineCap = 'round'; g.lineJoin = 'round';

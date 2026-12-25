@@ -5,7 +5,7 @@ const EVENTS = [
   { id: 'harbor', type: 'sprint', name: 'Harbor Run', from: [0, -400], to: [800, 560], color: '#ffb547' },
   { id: 'loop', type: 'circuit', name: 'Neon Loop', corners: [[-300, -300], [300, -300], [300, 200], [-300, 200]], laps: 2, color: '#2ee6d6' },
   { id: 'ring', type: 'circuit', name: 'Ring Highway', ring: true, laps: 1, color: '#2ee6d6' },
-  { id: 'isle', type: 'drift', name: 'Island Drift', at: [-200, 1180], time: 60, color: '#ff3da8' },
+  { id: 'hill', type: 'drift', name: 'Lantern Hill Drift', road: MOON.road, at: MOON.DECK + HILL.CREST + 36, to: MOON.DECK + HILL.FOOT - 14, time: 90, color: '#ff3da8' },
   { id: 'sky', type: 'sprint', name: 'Skyway Sprint', from: [-560, 640], to: [900, -200], color: '#ffb547' },
   { id: 'drag', type: 'drag', name: 'Drag Strip', at: [200, 640], color: '#ffe066' },
   { id: 'garage', type: 'garage', name: 'Raven RS Garage', at: [-100, 250], color: '#ffffff' },
@@ -44,9 +44,9 @@ function buildMarkers() {
       if (hA && hA(s) > 0.4) s = st.dir > 0 ? st.e.lo + 3 : st.e.hi - 3; // a marker on a ramp sits where it meets the ground
       const p = lanePose(st.e, st.dir, laneOff(st.e.type, 0), s);
       x = p.x; z = p.z; h = Math.atan2(p.tz, p.tx); y = st.e.road.hAt ? st.e.road.hAt(s) : 0;
-    } else if (def.type === 'drift') { [x, z] = def.at; h = 0; }
+    } else if (def.type === 'drift') { const p = rPoint(def.road, def.at); x = p.x; z = p.z; h = Math.atan2(p.tz, p.tx); y = def.road.hAt(def.at); }
     else { const sn = snapToRoad(def.at[0], def.at[1]), p = lanePose(sn.e, 1, laneOff(sn.e.type, 0), sn.s); x = p.x; z = p.z; h = Math.atan2(p.tz, p.tx); }
-    const col = new THREE.Color(def.color);
+    const col = new THREE.Color(def.color).multiplyScalar(def.road ? 0.4 : 1); // the hill's marker stands in the dark, where bloom is stronger
     const g = new THREE.Group(); g.position.set(x, y, z);
     const m1 = new THREE.Mesh(colGeo, new THREE.MeshBasicMaterial({ map: ct, color: col.clone().multiplyScalar(1.3), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     const m2 = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(2), transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
