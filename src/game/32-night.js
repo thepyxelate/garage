@@ -1,0 +1,32 @@
+/* ---- dusk over the city, night over the island ----
+   How dark it is depends only on where you are (0 on the mainland, 1 on the island), so it needs no clock, works the
+   same online and turns while you fly over the Moon Gate's gap or cross the Harbor Bridge. */
+const night = { n: -1, base: null };
+const nightAt = (z) => smooth01((z - 890) / 190);
+function nightBase() { // the dusk values everything is mixed from
+  const b = { far: [], lights: [] };
+  world.far.traverse((o) => { if (o.material && o.material.color && o.geometry.type !== 'CircleGeometry') b.far.push([o.material, o.material.color.clone()]); }); // the moon keeps its light
+  for (const o of world.group.children) if (o.isLight) b.lights.push([o, o.intensity, o.color.clone()]);
+  b.beam = world.beamPivot.children[0].material; b.beamC = b.beam.color.clone(); b.cityEnv = world.cityMat.envMapIntensity; b.seaEnv = world.seaMat.envMapIntensity; b.cloud = world.cloudMat.emissiveIntensity;
+  b.bloom = [bloom.strength, bloom.radius, bloom.threshold]; return b;
+}
+const NIGHT_FOG = new THREE.Color('#1a2142'), NIGHT_LIGHT = new THREE.Color('#8fa6ff');
+function setNight(n) {
+  const b = night.base || (night.base = nightBase()), wet = roam.rain, W = world; night.n = n;
+  for (const [m, c] of b.far) m.color.setRGB(c.r * (1 - 0.83 * n), c.g * (1 - 0.82 * n), c.b * (1 - 0.7 * n));
+  for (const [l, i, c] of b.lights) { l.intensity = i * (1 - (l.isDirectionalLight ? 0.94 : 0.8) * n); l.color.copy(c).lerp(NIGHT_LIGHT, n * 0.7); }
+  W.fog.color.set(wet ? '#8a8490' : '#c79c96').lerp(NIGHT_FOG, n); W.bg.copy(W.fog.color);
+  W.fog.near = (wet ? 30 : 70) + (wet ? 30 : 120) * n; LOD.far0 = (wet ? 420 : 620) + (wet ? 130 : 260) * n; W.fog.far = LOD.far0;
+  W.roadMat.envMapIntensity = (wet ? 1.25 : 0.8) * (1 - 0.8 * n); W.cityMat.envMapIntensity = b.cityEnv * (1 - 0.9 * n); W.seaMat.envMapIntensity = b.seaEnv * (1 - 0.82 * n); W.cloudMat.emissiveIntensity = b.cloud * (1 - 0.8 * n);
+  W.hill.slope.material.color.setRGB(1.5 - 0.5 * n, 1.25 - 0.25 * n, 1.35 - 0.35 * n); W.hill.glow.material.opacity = 0.25 + 0.75 * n;
+  renderer.toneMappingExposure = 0.95 + 0.25 * n; bloom.strength = b.bloom[0] + 0.2 * n; bloom.radius = b.bloom[1] + 0.2 * n; bloom.threshold = b.bloom[2] - 0.55 * n;
+}
+function nightFrame(dt) {
+  const t = nightAt(roam.z), n = night.n < 0 ? t : night.n + clamp(t - night.n, -dt * 0.8, dt * 0.8); // after a reset it turns quickly instead of jumping
+  if (n !== night.n) setNight(n);
+  // the lighthouse's beams fade while the camera is up in them, on the climb past the lamp
+  const p = world.beamPivot.position, c = camera.position, b = night.base, d = Math.hypot(c.x - p.x, c.z - p.z);
+  b.beam.color.copy(b.beamC).multiplyScalar((1 - 0.8 * n) * (1 - smooth01((c.y - 9) / 8) * (1 - smooth01((d - 150) / 40))));
+}
+// leaving the city: the garage and the races share the renderer and the bloom pass
+function nightOff() { if (night.base) [bloom.strength, bloom.radius, bloom.threshold] = night.base.bloom; night.n = -1; }

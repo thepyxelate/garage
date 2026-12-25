@@ -20,8 +20,9 @@ async function startRoam(spawn) {
   scene.environment = world.env; scene.background = world.bg; scene.fog = world.fog; renderer.toneMappingExposure = 0.95;
   camera.near = 0.5; camera.far = 900; camera.updateProjectionMatrix();
   document.documentElement.style.setProperty('--accent', '#ff5fa8'); document.documentElement.style.setProperty('--accent-ink', '#1d0010');
-  Object.assign(R, { active: true, x: sp.x, z: sp.z, h: sp.h, vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, steer: 0, gear: 1, rpm: 950, shiftT: 0, thr: 0, nos: 1, drift: false, yr: 0, spin: 0, rearSlip: 0, slipA: 0, liftT: 0, acc: 0, lat: 0, keys: {}, camH: sp.h, shake: 0, chat: false, deck: null, y: 0, slopeF: 0, photo: false, mapOpen: false });
+  Object.assign(R, { active: true, x: sp.x, z: sp.z, h: sp.h, vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, steer: 0, gear: 1, rpm: 950, shiftT: 0, thr: 0, nos: 1, drift: false, yr: 0, spin: 0, rearSlip: 0, slipA: 0, liftT: 0, acc: 0, lat: 0, keys: {}, camH: sp.h, shake: 0, chat: false, deck: null, y: 0, slopeF: 0, air: null, sunk: 0, boost: 0, photo: false, mapOpen: false });
   deckUpdate();
+  night.n = -1;
   let rainOn = false; try { rainOn = localStorage.getItem('raven-rs-rain') === '1'; } catch (e) { /* storage unavailable */ }
   setRoamRain(rainOn);
   R.ph = physicsFor(cfg, 1);
@@ -47,7 +48,7 @@ async function startRoam(spawn) {
 function exitRoam(keepNet) {
   const R = roam; if (!R.active) return;
   if (LOD.prs !== 1) { LOD.prs = 1; renderer.setPixelRatio(LOD.basePR); resize(); }
-  speedFx.enabled = false; if (!keepNet) net.exit();
+  speedFx.enabled = false; nightOff(); if (!keepNet) net.exit();
   jobsOff();
   endEvent(true); if (R.photo) setPhoto(false); if (R.mapOpen) setMap(false);
   R.active = false; if (R.chat) closeChat(false);
@@ -76,7 +77,7 @@ function roamFrame(dtRaw) {
   roamT += dt;
   const frozen = ev.active && ev.phase === 'count';
   const n = Math.max(1, Math.ceil(dt / (1 / 180)));
-  for (let i = 0; i < n; i++) { stepPlayer(dt / n); deckUpdate(); if (!(R.deck && R.y > 0.6)) collideStatic(); }
+  for (let i = 0; i < n; i++) { if (R.air || R.sunk > 0) airStep(dt / n); else { stepPlayer(dt / n); deckUpdate(); } if (!aloft(R)) collideStatic(); }
   if (frozen) { R.vx = 0; R.vz = 0; R.vf = 0; R.vl = 0; R.yr = 0; }
   // traffic and bots
   for (const c of veh) {
@@ -86,7 +87,7 @@ function roamFrame(dtRaw) {
     if (!c.e || (!c.bot && d > 480)) spawnVeh(c, R.x, R.z, c.bot ? 150 : 180, c.bot ? 360 : 420);
     if (c.bot && !c.racing && d > 750) spawnVeh(c, R.x, R.z, 150, 360);
   }
-  collideVehicles(); if (!(R.deck && R.y > 0.6)) collideStatic();
+  collideVehicles(); if (!aloft(R)) collideStatic();
   updateSignals(); fallenFrame(dt); eventFrame(dt); jobsFrame(dt); styleUpdate(dt);
   if (R.rain && world.rainMesh) updateRain(world.rainMesh, dt);
   world.beamPivot.rotation.y += dt * 0.7;
@@ -112,8 +113,10 @@ function roamFrame(dtRaw) {
   carRig.rotation.z += (clamp(R.acc / G * 0.03, -0.012, 0.03) + Math.atan(R.slopeF || 0) - carRig.rotation.z) * Math.min(1, dt * 8);
   carRig.rotation.x += (clamp(-R.lat / G * 0.025, -0.03, 0.03) - carRig.rotation.x) * Math.min(1, dt * 5);
   carRig.userData.wheels.forEach((w) => { w.rotation.z = -w.userData.side * R.wheelA; if (w.position.x > 0) w.rotation.y = w.userData.ry0 - R.steer; });
-  shadowBlob.position.set(R.x, R.y + 0.07, R.z); shadowBlob.rotation.z = -R.h;
-  glow.position.set(R.x, R.y + 0.08, R.z); glow.rotation.z = -R.h; glowL.position.set(R.x, R.y + 0.3, R.z);
+  // in the air the shadow and the underglow stay on whatever is below (under the sea, so unseen, over the gap)
+  const sy = R.sunk > 0 ? -50 : R.air ? moonGround(R.x, R.z) : R.y;
+  shadowBlob.position.set(R.x, sy + 0.07, R.z); shadowBlob.rotation.z = -R.h;
+  glow.position.set(R.x, sy + 0.08, R.z); glow.rotation.z = -R.h; glowL.position.set(R.x, R.y + 0.3, R.z);
   beams.forEach((l, i) => { const s = i ? -1 : 1, rx = -fz, rz = fx; const nf = rigDims().front - 0.05; l.position.set(R.x + fx * nf + rx * s * 0.55, R.y + 0.62, R.z + fz * nf + rz * s * 0.55); l.target.position.set(R.x + fx * 16 + rx * s * 1.2, R.y + 16 * (R.slopeF || 0), R.z + fz * 16 + rz * s * 1.2); l.target.updateMatrixWorld(); });
   // tyre smoke while sliding, nitro flames
   R.smokeT -= dt;
@@ -125,7 +128,7 @@ function roamFrame(dtRaw) {
   for (const s of smoke) if (s.visible) { s.userData.life -= dt * 1.1; s.scale.setScalar(0.6 + (1 - s.userData.life) * 2.4); s.position.y += dt * 0.5; s.material.opacity = Math.max(0, s.userData.life) * 0.5; if (s.userData.life <= 0) s.visible = false; }
   const FD = rigDims(), ey = FD.exY, fb = FD.rear - 0.3, fw = FD.exZ;
   flames.forEach((f, i) => {
-    f.visible = R.nosOn;
+    f.visible = R.nosOn || R.boost > 1;
     if (f.visible) { const s = i ? -1 : 1; f.position.set(R.x + fx * fb - fz * s * fw, ey + R.y, R.z + fz * fb + fx * s * fw); f.rotation.set(0, -R.h, Math.PI / 2); f.scale.set(1, 0.8 + Math.random() * 0.6, 1); }
   });
   // traffic instances (three body styles), pitched on ramps
@@ -143,19 +146,20 @@ function roamFrame(dtRaw) {
   // chase camera: trails the car's heading with a little lag so drifts swing it round
   let dh = R.h - R.camH; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
   R.camH += dh * Math.min(1, dt * (Math.abs(R.vf) < 2 ? 2 : 4.5));
-  const cfx = Math.cos(R.camH), cfz = Math.sin(R.camH), back = R.camMode ? 9.5 : 6.3, up = R.camMode ? 3.6 : 2.25;
+  const cfx = Math.cos(R.camH), cfz = Math.sin(R.camH), push = R.pushFx = (R.pushFx || 0) + ((R.air ? 0.45 : R.boost > 0.5 ? 0.6 : 0) - (R.pushFx || 0)) * Math.min(1, dt * 5), back = (R.camMode ? 9.5 : 6.3) + push * 1.4, up = R.camMode ? 3.6 : 2.25;
   R.shake = Math.max(0, R.shake - dt * 2.5);
-  const spN = clamp((Math.abs(R.vf) - 22) / 78, 0, 1), rush = spN * spN * (3 - 2 * spN) + (R.nosOn ? 0.35 : 0);
-  const sh = R.shake * 0.25 + rush * 0.035;
+  const spN = clamp((Math.abs(R.vf) - 22) / 78, 0, 1), rush = spN * spN * (3 - 2 * spN) + (R.nosOn ? 0.35 : 0) + push * 0.6;
+  const sh = R.shake * 0.25 + (R.air ? 0 : rush * 0.035);
   speedFx.enabled = !R.photo && rush > 0.01; speedFx.uniforms.amt.value = Math.min(0.16, rush * 0.11); speedFx.uniforms.vig.value = Math.min(0.55, rush * 0.42);
   R.camY = R.camY === undefined ? R.y : R.camY + (R.y - R.camY) * Math.min(1, dt * 6);
   camera.position.set(R.x - cfx * back + (Math.random() - 0.5) * sh, R.camY + up + (Math.random() - 0.5) * sh, R.z - cfz * back + (Math.random() - 0.5) * sh);
   camera.lookAt(R.x + cfx * 3, R.y + 1.0, R.z + cfz * 3);
-  const fov = (camera.aspect < 1.1 ? 70 : 60) + Math.min(22, Math.abs(R.vf) * 0.24) + (R.nosOn ? 7 : 0);
+  const fov = (camera.aspect < 1.1 ? 70 : 60) + Math.min(22, Math.abs(R.vf) * 0.24) + (R.nosOn ? 7 : 0) + push * 14;
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   world.far.position.set(camera.position.x, 0, camera.position.z);
+  moonFrame(dt);
   // show only chunks near the camera (the rest are in the fog anyway)
-  lodUpdate(dt);
+  nightFrame(dt); lodUpdate(dt); hillFrame();
   // sound
   const spd = Math.hypot(R.vx, R.vz);
   Object.assign(R.eng, { rpm: R.rpm, thr: R.thr, shiftT: R.shiftT, nosT: R.nosOn ? 1 : 0, v: spd, slide: spd < 3 ? (R.spin > 0.2 ? 0.6 : 0) : Math.max(R.spin * 0.8, R.keys.hb ? 0.75 : 0, clamp((R.rearSlip - 0.13) / 0.25, 0, 1)) });

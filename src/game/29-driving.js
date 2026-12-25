@@ -85,7 +85,7 @@ function stepPlayer(dt) {
   if (hb) { const vr = Math.max(Math.hypot(vf, vyr), V0), f = 0.72 * mu * Fzr; FyR = -f * vyr / vr; FxR = -f * vf / vr; }
   else { const use = Math.min(1, Math.abs(Fd) / capD); FyR = -muL * 1.07 * Fzr * TYRE(rearSlip) * Math.sqrt(1 - 0.62 * use * use) * (1 - 0.2 * spin) * R.dg; }
   const drag = ROAD_DRAG * p.cda * vf * Math.abs(vf) + (av > 0.2 ? 0.015 * m * G * Math.sign(vf) : 0);
-  const ax = (Fd - drag - FyF * sn + FxR) / m - G * (R.slopeF || 0), ay = (FyF * cs + FyR) / m;
+  const ax = (Fd - drag - FyF * sn + FxR) / m - G * (R.slopeF || 0) + (R.boost || 0), ay = (FyF * cs + FyR) / m;
   // past about 35 degrees of slide the car resists spinning further, unless the handbrake is on
   yr += ((a * FyF * cs - b * FyR) / Iz - yr * (HM.damp + (hb ? 0 : SPIN_DAMP * smooth01((Math.abs(beta) - 0.45) / 0.45)))) * dt;
   vf += ax * dt; vl += ay * dt;
@@ -201,23 +201,25 @@ function deckUpdate() {
     const vn = R.vx * nx + R.vz * nz;
     if (vn < 0) { R.vx -= 1.3 * vn * nx; R.vz -= 1.3 * vn * nz; R.vx *= 0.97; R.vz *= 0.97; if (-vn > 4) { R.shake = Math.min(1, -vn / 18); if (audio) pop(Math.min(0.5, -vn / 40)); crashChain(-vn); } }
   };
-  R.slopeF = 0;
+  R.slopeF = 0; R.boost = 0;
   if (R.deck) {
     const r = R.deck, pr = projectRoad(r, R.x, R.z), h = r.hAt(pr.s);
+    if (r.jump && pr.s > MOON.LIP && pr.s < MOON.EDGE) { takeOff(pr.s); return; } // off the end of the broken bridge
     if (pr.d > r.w || h < 0.02) { R.deck = null; R.y = 0; return; }
     R.y = h;
-    const t = rPoint(r, pr.s), nx = -t.tz, nz = t.tx, lim = r.w / 2 - 1.05;
+    const t = rPoint(r, pr.s), nx = -t.tz, nz = t.tx, lim = (r.wAt ? r.wAt(pr.s) : r.w) / 2 - 1.05;
     if (Math.abs(pr.lat) > lim) { const sg = Math.sign(pr.lat), push = Math.abs(pr.lat) - lim; R.x -= nx * sg * push; R.z -= nz * sg * push; bounce(-nx * sg, -nz * sg); }
-    R.slopeF = (r.hAt(pr.s + 1) - r.hAt(pr.s - 1)) / 2 * (fx * t.tx + fz * t.tz);
+    if (r.jump) R.boost = moonBoost(pr.s);
+    R.slopeF = (r.slopeAt ? r.slopeAt(pr.s) : (r.hAt(pr.s + 1) - r.hAt(pr.s - 1)) / 2) * (fx * t.tx + fz * t.tz);
     return;
   }
   R.y = 0;
   for (const r of ELEVATED) {
-    const pr = projectRoad(r, R.x, R.z); if (pr.d > r.w / 2 + 1.5) continue;
+    const pr = projectRoad(r, R.x, R.z), w = r.wAt ? r.wAt(pr.s) : r.w; if (pr.d > w / 2 + 1.5) continue;
     const h = r.hAt(pr.s), a = Math.abs(pr.lat);
-    if (a < r.w / 2 - 0.4 && h < 0.5) { if (h > 0.02) { R.deck = r; R.y = h; } continue; }
-    if (a < r.w / 2 + 0.9 && h >= 0.5 && h < 4.6) {
-      const t = rPoint(r, pr.s), nx = -t.tz, nz = t.tx, sg = Math.sign(pr.lat) || 1, push = r.w / 2 + 0.9 - a;
+    if (a < w / 2 - 0.4 && h < 0.5) { if (h > 0.02) { R.deck = r; R.y = h; } continue; }
+    if (a < w / 2 + 0.9 && h >= 0.5 && h < 4.6) {
+      const t = rPoint(r, pr.s), nx = -t.tz, nz = t.tx, sg = Math.sign(pr.lat) || 1, push = w / 2 + 0.9 - a;
       R.x += nx * sg * push; R.z += nz * sg * push; bounce(nx * sg, nz * sg);
     }
   }
@@ -238,10 +240,13 @@ function collideVehicles() {
     }
   }
 }
-function attachAt(e, s) { const hA = e.road.hAt, h = hA ? hA(s) : 0; roam.deck = h > 0.02 ? e.road : null; roam.y = roam.deck ? h : 0; }
+function attachAt(e, s) { roam.air = null; roam.sunk = 0; const hA = e.road.hAt, h = hA ? hA(s) : 0; roam.deck = h > 0.02 ? e.road : null; roam.y = roam.deck ? h : 0; }
 function resetToRoad() {
+  // on the Moon Gate: back to the same side of the gap, never across it
+  if (roam.air || roam.sunk > 0) { placeOnMoon(roam.air ? roam.air.side : roam.sunkSide); return; }
+  if (roam.deck && roam.deck.jump) { const s = projectRoad(MOON.road, roam.x, roam.z).s; if (s < MOON.DECK + 5) { placeOnMoon(s < MOON.EDGE ? 1 : -1); return; } }
   let best = null, bd = Infinity;
-  for (const e of world.edges) for (let s = e.lo + 6; s < e.hi - 6; s += 10) { const p = rPoint(e.road, s), d = Math.hypot(p.x - roam.x, p.z - roam.z) + (e.road.hAt ? e.road.hAt(s) * 3 : 0); if (d < bd) { bd = d; best = { e, s }; } }
+  for (const e of world.edges) for (let s = e.lo + 6; s < e.hi - 6; s += 10) { const p = rPoint(e.road, s), d = Math.hypot(p.x - roam.x, p.z - roam.z) + (e.road.hAt ? Math.abs(e.road.hAt(s) - (e.road.jump ? roam.y : 0)) * 3 : 0); if (d < bd) { bd = d; best = { e, s }; } }
   if (!best) return;
   const p = lanePose(best.e, 1, laneOff(best.e.type, 0), best.s);
   Object.assign(roam, { x: p.x, z: p.z, h: Math.atan2(p.tz, p.tx), vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, gear: 1, steer: 0 });
@@ -249,6 +254,8 @@ function resetToRoad() {
   roam.camH = roam.h;
 }
 function areaName(x, z) {
+  if (z > 652 && z < 1085 && x > 40 && MOON.near(x, z, 6)) return 'MOON GATE';
+  if (z > 1290 || (roam.deck && roam.deck.jump)) return 'LANTERN HILL';
   if (z > 1070) return 'NEON ISLAND';
   if (Math.abs(x + 200) < 12 && z > 650) return 'HARBOR BRIDGE';
   if (inTunnel(x, z)) return 'WEST TUNNEL';

@@ -17,8 +17,8 @@ function setRoamRain(on) {
   roam.rain = on;
   if (on && !world.rainMesh) { world.rainMesh = makeRain(); world.group.add(world.rainMesh); }
   if (world.rainMesh) world.rainMesh.visible = on;
-  Object.assign(world.roadMat, on ? { roughness: 0.2, metalness: 0.35, envMapIntensity: 1.25 } : { roughness: 0.78, metalness: 0.0, envMapIntensity: 0.8 });
-  world.fog.near = on ? 30 : 70; LOD.far0 = on ? 420 : 620; world.fog.far = LOD.far0; world.fog.color.set(on ? '#8a8490' : '#c79c96'); world.bg.copy(world.fog.color);
+  Object.assign(world.roadMat, on ? { roughness: 0.2, metalness: 0.35 } : { roughness: 0.78, metalness: 0.0 });
+  setNight(night.n < 0 ? nightAt(roam.z) : night.n); // fog, sky and reflections for this weather and place
   const b = $('roRain'); b.textContent = 'Rain (T): ' + (on ? 'On' : 'Off'); b.setAttribute('aria-pressed', String(on));
   try { localStorage.setItem('raven-rs-rain', on ? '1' : '0'); } catch (e) { /* storage unavailable */ }
 }

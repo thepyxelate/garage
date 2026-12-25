@@ -1,16 +1,16 @@
 /* ---- drift chains ----
    Slide to build a chain; the multiplier grows the longer it lasts, a crash loses it. No running total to grind:
-   the HUD shows your best single chain (kept between sessions), and the drift event scores chains in its arena. */
+   the HUD shows your best single chain (kept between sessions), and the drift event scores chains on Lantern Hill. */
 const style = { best: +store.get('drift-best', '0') || 0, chain: 0, chainT: 0, calm: 0, mult: 1 };
 function showPop(text, cls = '') {
   const p = el('p', 'pop ' + cls, text); $('roPops').append(p);
   setTimeout(() => p.remove(), 1600);
   while ($('roPops').children.length > 4) $('roPops').firstChild.remove();
 }
-function inArena() { const A = world.ARENA; return roam.x > A[0] && roam.x < A[2] && roam.z > A[1] && roam.z < A[3]; }
+const onDriftRoad = () => roam.deck === ev.active.road && projectRoad(roam.deck, roam.x, roam.z).s > ev.active.at - 60; // from the crest down
 const bestDriftTxt = () => (style.best ? 'BEST DRIFT ' + style.best.toLocaleString() : '');
 function scoreDrift(pts, mult) {
-  if (ev.active && ev.active.type === 'drift' && ev.phase === 'run' && inArena()) ev.score += pts;
+  if (ev.active && ev.active.type === 'drift' && ev.phase === 'run' && onDriftRoad()) ev.score += pts;
   const best = pts > style.best && !(amb.call || taxi.fare); // jobs are about driving smooth, not records
   if (best) { style.best = pts; store.set('drift-best', String(pts)); }
   showPop('+' + pts.toLocaleString() + ' DRIFT ×' + mult + (best ? ' · NEW BEST' : ''), best ? 'info' : '');

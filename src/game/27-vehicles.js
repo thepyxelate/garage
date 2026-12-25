@@ -3,7 +3,7 @@ const veh = [];
 const roadSpeed = (type, bot) => (bot ? { street: 17, avenue: 25, highway: 34 } : { street: 11, avenue: 14, highway: 22 })[type];
 function pickNext(c, node) {
   if (c.route) { const i = c.ri + 1; if (i < c.route.length) return { ...c.route[i], ri: i }; if (c.loop) return { ...c.route[0], ri: 0 }; }
-  const from = c.e, opts = node.edges.filter((e) => e !== from);
+  const from = c.e, opts = node.edges.filter((e) => e !== from && !e.road.quiet);
   if (!opts.length) return { e: from, dir: -c.dir };
   const tin = lanePose(from, c.dir, 0, c.dir > 0 ? from.hi : from.lo);
   let tot = 0;
@@ -46,7 +46,7 @@ function beginTurn(c) {
 function spawnVeh(c, cx, cz, rmin, rmax) {
   const E = world.edges;
   for (let tries = 0; tries < 60; tries++) {
-    const e = E[Math.floor(Math.random() * E.length)]; if (e.hi - e.lo < 20) continue;
+    const e = E[Math.floor(Math.random() * E.length)]; if (e.hi - e.lo < 20 || e.road.quiet) continue;
     const s = e.lo + 4 + Math.random() * (e.hi - e.lo - 8), p = rPoint(e.road, s), d = Math.hypot(p.x - cx, p.z - cz);
     if (d < rmin || d > rmax) continue;
     if (veh.some((o) => o !== c && Math.hypot(o.x - p.x, o.z - p.z) < 14)) continue;

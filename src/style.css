@@ -250,7 +250,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .tag.mk .nm { border-bottom: 2px solid; background: rgba(8, 8, 16, 0.72); }
 .tag .mk-type { font: italic 700 10px var(--display); letter-spacing: 0.2em; text-transform: uppercase; text-shadow: 0 1px 4px #000; }
 .bigmap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(4, 4, 10, 0.88); pointer-events: auto; z-index: 3; }
-.bigmap canvas { height: min(86vh, 1053px); width: auto; max-width: 94vw; cursor: crosshair; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12); }
+.bigmap canvas { height: min(86vh, 1215px); width: auto; max-width: 94vw; cursor: crosshair; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12); }
 .bigmap p { margin: 0; color: var(--muted); font-size: 13px; }
 .photo-bar { display: none; position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); align-items: center; gap: 12px; padding: 8px 14px; background: var(--glass-hi); font: italic 700 12px var(--display); letter-spacing: 0.12em; pointer-events: auto; }
 .app.photo .roam > :not(.photo-bar) { display: none; }
