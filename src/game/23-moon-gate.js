@@ -93,7 +93,8 @@ function land(h, deck) {
 function splash() {
   const R = roam; R.sunkSide = R.air.side; R.air = null; R.deck = null; R.sunk = 1.5; R.y = -0.3; R.vx *= 0.25; R.vz *= 0.25; R.yr = 0; R.shake = 0.7;
   spray(44, '#cfe6ff', 0.2, 13);
-  for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; puff(R.x + Math.cos(a) * 1.9, R.z + Math.sin(a) * 1.9); } // foam crashChain(8); showPop('SPLASH · BACK TO THE RAMP', 'bad');
+  for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; puff(R.x + Math.cos(a) * 1.9, R.z + Math.sin(a) * 1.9); } // foam
+  crashChain(8); showPop('SPLASH · BACK TO THE RAMP', 'bad');
   if (audio) { const t = audio.ctx.currentTime; try { burst(t, 0.7, 700, 0.5, 0.6, 180, audio.fx); burst(t + 0.05, 0.9, 2600, 0.6, 0.18, 700, audio.fx); } catch (e) { /* audio is optional */ } }
 }
 // stand the car on the bridge, facing the way it was going: the run-up on the city side, the start of the climb on the island side

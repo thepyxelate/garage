@@ -1,7 +1,7 @@
 /* ---- menu page ---- */
 function renderRoamPicker(p, head, left) {
   left.append(el('div', 'p-name', 'Neon Bay'));
-  head.append(el('div', 'p-desc', 'Drive Neon Bay, a 2 km city: downtown towers, the curved Neon Skyway, the harbor and marina, a suspension bridge to Neon Island, the broken Moon Gate bridge you can jump, the night serpentine on Lantern Hill, a tunnel and a ring highway. Race from the glowing markers, drive a taxi or an ambulance shift, and press Enter to chat.'));
+  head.append(el('div', 'p-desc', 'Drive Neon Bay, a 2 km city: downtown towers, the curved Neon Skyway, the harbor and marina, a suspension bridge to Neon Island, the broken Moon Gate bridge you can jump, the night serpentine on Lantern Hill with a lookout over the bay, a tunnel and a ring highway. Race from the glowing markers, drive a taxi or an ambulance shift, and press Enter to chat.'));
   const f = el('div', 'form');
   const inp = el('input'); inp.type = 'text'; inp.id = 'roamName'; inp.maxLength = 16; inp.placeholder = 'Your driver name'; inp.value = myName; inp.autocomplete = 'off'; inp.setAttribute('aria-label', 'Driver name');
   f.append(inp, skewBtn('Drive (Enter)', 'primary', () => startRoam()));

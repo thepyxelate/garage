@@ -11,6 +11,7 @@ const CH = 250, NCH = 8;
 const world = { built: false };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+const ROAD_Y = 0.07; // the asphalt is laid this far above the ground (y = 0): everything on wheels is drawn on top of it
 const smooth01 = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 // elevated sections: the north side of the ring is a viaduct; the harbor bridge crosses to the island
 const viaductH = (x) => 11 * smooth01((x + 620) / 160) * smooth01((620 - x) / 160);

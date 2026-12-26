@@ -6,7 +6,8 @@ const JOB_STOP_R = 14; // metres from the pin that count as "here"
 // The roof is found by a ray straight down through the middle of the car: the bounding box top is often a wing.
 const jobRay = new THREE.Raycaster();
 function jobRoof() {
-  const pos = carRig.position.clone(), rot = carRig.rotation.clone();
+  const pos = carRig.position.clone(), rot = carRig.rotation.clone(), body = rigBody(carRig);
+  body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); // the prop rides on the body; the next frame poses it again
   carRig.position.set(0, 0, 0); carRig.rotation.set(0, 0, 0); carRig.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(carRig), x = (bb.min.x + bb.max.x) / 2 - 0.1;
   jobRay.set(new THREE.Vector3(x, bb.max.y + 1, 0), new THREE.Vector3(0, -1, 0));
@@ -15,7 +16,7 @@ function jobRoof() {
   return { x, y: (hit ? hit.point.y : bb.max.y) + 0.04 };
 }
 // take a roof prop off the car (its geometry goes; the job keeps and disposes its own materials)
-function jobDropProp(g) { if (!g) return; carRig.remove(g); g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+function jobDropProp(g) { if (!g) return; g.removeFromParent(); g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
 // a glowing column, like the event markers, that shows where to go
 function jobPin(color) {
   const geo = new THREE.CylinderGeometry(2.6, 2.6, 30, 24, 1, true); geo.translate(0, 15, 0);

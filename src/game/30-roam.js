@@ -22,7 +22,7 @@ async function startRoam(spawn) {
   document.documentElement.style.setProperty('--accent', '#ff5fa8'); document.documentElement.style.setProperty('--accent-ink', '#1d0010');
   Object.assign(R, { active: true, x: sp.x, z: sp.z, h: sp.h, vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, steer: 0, gear: 1, rpm: 950, shiftT: 0, thr: 0, nos: 1, drift: false, yr: 0, spin: 0, rearSlip: 0, slipA: 0, liftT: 0, acc: 0, lat: 0, keys: {}, camH: sp.h, shake: 0, chat: false, deck: null, y: 0, slopeF: 0, air: null, sunk: 0, boost: 0, photo: false, mapOpen: false });
   deckUpdate();
-  night.n = -1;
+  night.n = -1; restReset(); R.squat = 0; R.roll = 0;
   let rainOn = false; try { rainOn = localStorage.getItem('raven-rs-rain') === '1'; } catch (e) { /* storage unavailable */ }
   setRoamRain(rainOn);
   R.ph = physicsFor(cfg, 1);
@@ -48,7 +48,7 @@ async function startRoam(spawn) {
 function exitRoam(keepNet) {
   const R = roam; if (!R.active) return;
   if (LOD.prs !== 1) { LOD.prs = 1; renderer.setPixelRatio(LOD.basePR); resize(); }
-  speedFx.enabled = false; nightOff(); if (!keepNet) net.exit();
+  speedFx.enabled = false; restReset(); nightOff(); if (!keepNet) net.exit();
   jobsOff();
   endEvent(true); if (R.photo) setPhoto(false); if (R.mapOpen) setMap(false);
   R.active = false; if (R.chat) closeChat(false);
@@ -58,7 +58,7 @@ function exitRoam(keepNet) {
   cfg.lightsOn = R.saved.lightsOn; updateMaterials();
   beams.forEach((b, i) => { [b.distance, b.angle, b.intensity] = R.saved.beams[i]; b.visible = cfg.lightsOn; });
   camera.near = R.saved.near; camera.far = R.saved.far; camera.updateProjectionMatrix();
-  carRig.position.set(0, 0, 0); carRig.rotation.set(0, 0, 0); carRig.rotation.order = 'XYZ';
+  carRig.position.set(0, 0, 0); carRig.rotation.set(0, 0, 0); carRig.rotation.order = 'XYZ'; poseBody(carRig, 0);
   carRig.userData.wheels.forEach((w) => { w.rotation.z = 0; if (w.userData.ry0 !== undefined) w.rotation.y = w.userData.ry0; });
   shadowBlob.rotation.z = 0; glow.rotation.z = 0; placeCarFx(0, 0);
   smoke.forEach((s) => { s.visible = false; }); flames.forEach((f) => { f.visible = false; f.rotation.set(0, 0, Math.PI / 2); });
@@ -75,9 +75,11 @@ function roamFrame(dtRaw) {
   if (R.photo) { speedFx.enabled = false; controls.update(); world.far.position.set(camera.position.x, 0, camera.position.z); return; }
   if (R.mapOpen) return;
   roamT += dt;
-  const frozen = ev.active && ev.phase === 'count';
+  const waking = restLocked(), frozen = waking || (ev.active && ev.phase === 'count'), held = R.keys;
+  if (waking) R.keys = {}; // the engine isn't running yet: the pedals do nothing
   const n = Math.max(1, Math.ceil(dt / (1 / 180)));
   for (let i = 0; i < n; i++) { if (R.air || R.sunk > 0) airStep(dt / n); else { stepPlayer(dt / n); deckUpdate(); } if (!aloft(R)) collideStatic(); }
+  R.keys = held;
   if (frozen) { R.vx = 0; R.vz = 0; R.vf = 0; R.vl = 0; R.yr = 0; }
   // traffic and bots
   for (const c of veh) {
@@ -104,19 +106,20 @@ function roamFrame(dtRaw) {
     const s1 = b[i], s0 = b[Math.max(0, i - 1)], k = s1.t > s0.t ? clamp((rt - s0.t) / (s1.t - s0.t), 0, 1) : 1;
     let dh = s1.h - s0.h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
     p.x = s0.x + (s1.x - s0.x) * k; p.z = s0.z + (s1.z - s0.z) * k; p.h = s0.h + dh * k; p.y = (s0.y || 0) + ((s1.y || 0) - (s0.y || 0)) * k;
-    p.rig.position.set(p.x, p.y, p.z); p.rig.rotation.y = -p.h;
+    p.rig.position.set(p.x, p.y + ROAD_Y, p.z); p.rig.rotation.y = -p.h;
     p.rig.visible = s1.y > -100 && Math.hypot(p.x - R.x, p.z - R.z) < 320; // y < -100: that driver is on the drag strip
   }
   // place the player's car
   const fx = Math.cos(R.h), fz = Math.sin(R.h);
-  carRig.position.set(R.x, R.y, R.z); carRig.rotation.y = -R.h;
-  carRig.rotation.z += (clamp(R.acc / G * 0.03, -0.012, 0.03) + Math.atan(R.slopeF || 0) - carRig.rotation.z) * Math.min(1, dt * 8);
-  carRig.rotation.x += (clamp(-R.lat / G * 0.025, -0.03, 0.03) - carRig.rotation.x) * Math.min(1, dt * 5);
+  carRig.position.set(R.x, R.y + ROAD_Y, R.z); carRig.rotation.y = -R.h;
+  carRig.rotation.z += (Math.atan(R.slopeF || 0) - carRig.rotation.z) * Math.min(1, dt * 8);
+  R.squat += (clamp(R.acc / G * 0.03, -0.012, 0.03) - R.squat) * Math.min(1, dt * 8); R.roll += (clamp(-R.lat / G * 0.025, -0.03, 0.03) - R.roll) * Math.min(1, dt * 5);
+  poseBody(carRig, R.squat, R.roll);
   carRig.userData.wheels.forEach((w) => { w.rotation.z = -w.userData.side * R.wheelA; if (w.position.x > 0) w.rotation.y = w.userData.ry0 - R.steer; });
   // in the air the shadow and the underglow stay on whatever is below (under the sea, so unseen, over the gap)
   const sy = R.sunk > 0 ? -50 : R.air ? moonGround(R.x, R.z) : R.y;
-  shadowBlob.position.set(R.x, sy + 0.07, R.z); shadowBlob.rotation.z = -R.h;
-  glow.position.set(R.x, sy + 0.08, R.z); glow.rotation.z = -R.h; glowL.position.set(R.x, R.y + 0.3, R.z);
+  shadowBlob.position.set(R.x, sy + ROAD_Y + 0.01, R.z); shadowBlob.rotation.z = -R.h;
+  glow.position.set(R.x, sy + ROAD_Y + 0.02, R.z); glow.rotation.z = -R.h; glowL.position.set(R.x, R.y + 0.3, R.z);
   beams.forEach((l, i) => { const s = i ? -1 : 1, rx = -fz, rz = fx; const nf = rigDims().front - 0.05; l.position.set(R.x + fx * nf + rx * s * 0.55, R.y + 0.62, R.z + fz * nf + rz * s * 0.55); l.target.position.set(R.x + fx * 16 + rx * s * 1.2, R.y + 16 * (R.slopeF || 0), R.z + fz * 16 + rz * s * 1.2); l.target.updateMatrixWorld(); });
   // tyre smoke while sliding, nitro flames
   R.smokeT -= dt;
@@ -126,7 +129,7 @@ function roamFrame(dtRaw) {
     if (slide) for (const s of [1, -1]) { const xr = rigDims().xr; puff(R.x + fx * xr - fz * s * 0.85, R.z + fz * xr + fx * s * 0.85); smoke[(smokeI - 1) % smoke.length].position.y += R.y; }
   }
   for (const s of smoke) if (s.visible) { s.userData.life -= dt * 1.1; s.scale.setScalar(0.6 + (1 - s.userData.life) * 2.4); s.position.y += dt * 0.5; s.material.opacity = Math.max(0, s.userData.life) * 0.5; if (s.userData.life <= 0) s.visible = false; }
-  const FD = rigDims(), ey = FD.exY, fb = FD.rear - 0.3, fw = FD.exZ;
+  const FD = rigDims(), ey = FD.exY + ROAD_Y, fb = FD.rear - 0.3, fw = FD.exZ;
   flames.forEach((f, i) => {
     f.visible = R.nosOn || R.boost > 1;
     if (f.visible) { const s = i ? -1 : 1; f.position.set(R.x + fx * fb - fz * s * fw, ey + R.y, R.z + fz * fb + fx * s * fw); f.rotation.set(0, -R.h, Math.PI / 2); f.scale.set(1, 0.8 + Math.random() * 0.6, 1); }
@@ -136,7 +139,7 @@ function roamFrame(dtRaw) {
   for (const c of veh) if (!c.bot) {
     if (Math.abs(c.x - R.x) > 420 || Math.abs(c.z - R.z) > 420 || !c.e) continue;
     const T = tr[c.tt], i = cnt[c.tt]++;
-    tq.setFromEuler(teul.set(0, -Math.atan2(c.tz, c.tx), Math.atan(c.slope || 0), 'YXZ')); tm4.compose(tv3.set(c.x, c.y || 0, c.z), tq, ts3);
+    tq.setFromEuler(teul.set(0, -Math.atan2(c.tz, c.tx), Math.atan(c.slope || 0), 'YXZ')); tm4.compose(tv3.set(c.x, (c.y || 0) + ROAD_Y, c.z), tq, ts3);
     for (const k of ['body', 'dark', 'tail', 'head']) T[k].setMatrixAt(i, tm4);
     T.body.setColorAt(i, c.col);
     tr.glow.setMatrixAt(cnt[0] + cnt[1] + cnt[2] - 1, tm4);
@@ -156,14 +159,15 @@ function roamFrame(dtRaw) {
   camera.lookAt(R.x + cfx * 3, R.y + 1.0, R.z + cfz * 3);
   const fov = (camera.aspect < 1.1 ? 70 : 60) + Math.min(22, Math.abs(R.vf) * 0.24) + (R.nosOn ? 7 : 0) + push * 14;
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+  restFrame(dt); restCamera();
   world.far.position.set(camera.position.x, 0, camera.position.z);
   moonFrame(dt);
   // show only chunks near the camera (the rest are in the fog anyway)
-  nightFrame(dt); lodUpdate(dt); hillFrame();
+  nightFrame(dt); lodUpdate(dt); hillFrame(); nightLifeFrame(dt);
   // sound
   const spd = Math.hypot(R.vx, R.vz);
   Object.assign(R.eng, { rpm: R.rpm, thr: R.thr, shiftT: R.shiftT, nosT: R.nosOn ? 1 : 0, v: spd, slide: spd < 3 ? (R.spin > 0.2 ? 0.6 : 0) : Math.max(R.spin * 0.8, R.keys.hb ? 0.75 : 0, clamp((R.rearSlip - 0.13) / 0.25, 0, 1)) });
-  audioUpdate(R.eng, dt);
+  audioUpdate(R.eng, dt); ambienceFrame(dt);
   roamHud(dt);
 }
 const projV = new THREE.Vector3();

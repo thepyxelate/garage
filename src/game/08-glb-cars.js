@@ -168,6 +168,27 @@ function makeRig(c, swap) {
   });
   return rig;
 }
+/* ---- the body on its springs ----
+   Squat, dive and roll turn the body only; the wheels stay planted. The lowest points under the car (splitter, skirts,
+   diffuser) are measured once per rig, and the body is held up just enough that none of them goes into the road. */
+function rigBody(rig) {
+  if (rig.userData.body) return rig.userData.body;
+  const b = new THREE.Group(), W = new Set(rig.userData.wheels), low = new Map(), v = new THREE.Vector3(), M = new THREE.Matrix4();
+  for (const c of [...rig.children]) if (!W.has(c)) b.add(c);
+  rig.add(b); rig.updateMatrixWorld(true); const inv = rig.matrixWorld.clone().invert();
+  b.traverseVisible((o) => {
+    if (!o.isMesh || o.material.depthWrite === false) return;
+    const P = o.geometry.attributes.position; M.multiplyMatrices(inv, o.matrixWorld);
+    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M); if (v.y > 0.35) continue; const k = Math.round(v.x * 4) * 2 + (Math.abs(v.z) > 0.5 ? 1 : 0), q = low.get(k); if (!q || v.y < q[1]) low.set(k, [v.x, v.y, Math.abs(v.z)]); }
+  });
+  rig.userData.low = [...low.values()]; return (rig.userData.body = b);
+}
+const BODY_CLEAR = 0.02; // metres the lowest point keeps above the road
+function poseBody(rig, pitch, roll = 0) {
+  const b = rigBody(rig), sp = Math.sin(pitch), sr = Math.abs(Math.sin(roll)); let up = 0;
+  for (const [x, y, z] of rig.userData.low) up = Math.max(up, BODY_CLEAR - (y + x * sp - z * sr));
+  b.rotation.set(roll, 0, pitch); b.position.y = up;
+}
 function rebuildCar() {
   const pos = carRig ? carRig.position.clone() : null;
   if (carRig) { if (!carRig.userData.custom) carRig.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); scene.remove(carRig); }

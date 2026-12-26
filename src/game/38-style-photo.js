@@ -7,7 +7,7 @@ function showPop(text, cls = '') {
   setTimeout(() => p.remove(), 1600);
   while ($('roPops').children.length > 4) $('roPops').firstChild.remove();
 }
-const onDriftRoad = () => roam.deck === ev.active.road && projectRoad(roam.deck, roam.x, roam.z).s > ev.active.at - 60; // from the crest down
+const onDriftRoad = () => roam.deck === ev.active.road && !inLookout(roam.x, roam.z) && projectRoad(roam.deck, roam.x, roam.z).s > ev.active.at - 60; // from the crest down
 const bestDriftTxt = () => (style.best ? 'BEST DRIFT ' + style.best.toLocaleString() : '');
 function scoreDrift(pts, mult) {
   if (ev.active && ev.active.type === 'drift' && ev.phase === 'run' && onDriftRoad()) ev.score += pts;

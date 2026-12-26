@@ -48,7 +48,7 @@ function taxiShift(on, quiet) {
     taxi.nextT = 3 + Math.random() * 5;
     const roof = jobRoof(), plain = new THREE.MeshBasicMaterial({ color: '#ffd23f' }), face = [0, 1].map(() => new THREE.MeshBasicMaterial({ map: taxiSignTex(true) }));
     const g = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.56), [face[0], face[1], plain, plain, plain, plain]);
-    g.position.set(roof.x, roof.y + 0.04, 0); carRig.add(g);
+    g.position.set(roof.x, roof.y + 0.04, 0); rigBody(carRig).add(g);
     taxi.sign = { g, face, plain, lit: true };
     if (!taxi.pin) taxi.pin = jobPin('#ffd23f');
     world.group.add(taxi.pin); taxi.pin.visible = false;

@@ -26,7 +26,7 @@ function ambShift(on, quiet) {
     const roof = jobRoof(), bar = new THREE.Group(), bx = new THREE.BoxGeometry(0.22, 0.12, 0.42);
     const red = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 0.04, 0.05) }), blue = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.04, 0.1, 0.5) });
     const r = new THREE.Mesh(bx, red), b = new THREE.Mesh(bx, blue); r.position.z = 0.24; b.position.z = -0.24;
-    bar.add(r, b); bar.position.set(roof.x, roof.y, 0); carRig.add(bar);
+    bar.add(r, b); bar.position.set(roof.x, roof.y, 0); rigBody(carRig).add(bar);
     amb.bar = { g: bar, red, blue };
     if (!amb.pin) amb.pin = jobPin('#ff3040'); // the patient's location
     world.group.add(amb.pin); amb.pin.visible = false;
