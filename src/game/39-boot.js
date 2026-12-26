@@ -45,6 +45,7 @@ renderer.setAnimationLoop((now) => {
     if (envNow.rain && !document.hidden) { updateRain(envNow.rain, dtRaw); dirty = true; }
   }
   if (roam.active) {
+    if (roam.warming) { prevRendered = false; return; }
     roamFrame(dtRaw);
     if (document.hidden) { prevRendered = false; return; }
     composer.render();
@@ -80,4 +81,4 @@ renderer.setAnimationLoop((now) => {
   }
 });
 // dev only (npm run dev): a console handle for poking at the game; Vite drops this from production builds
-if (import.meta.env.DEV) window.raven = { roam, ev, amb, taxi, style, G, restNoteState, thankNearest, world, gpsBuild, evGhost, carRig, THREE, net, markers, veh, cfg, startRoam, exitRoam, interact, ambShift, setWaypoint, showPop, closeResult, startRace, race };
+if (import.meta.env.DEV) window.raven = { roam, ev, amb, taxi, style, G, restNoteState, passFx, wetFx, weather, thankNearest, world, gpsBuild, evGhost, carRig, THREE, net, markers, veh, cfg, startRoam, exitRoam, interact, ambShift, setWaypoint, showPop, closeResult, startRace, race };

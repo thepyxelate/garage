@@ -108,11 +108,11 @@ function nightLifeFrame(dt) {
     b.wake.position.set(x - c * back, -0.22, z - s * back); b.wake.rotation.y = -h; b.wake.scale.set(wl, 1, b.len * (b.sail ? 0.7 : 1.1));
     b.glow.position.set(x, -0.25, z); b.glow.rotation.y = -h; b.glow.scale.set(b.len * 1.7, 1, b.len); b.glow.material.opacity = 0.55 * n;
   }
-  const im = L.lamps; im.visible = n > 0.02; if (!im.visible) return; // they are let go as the night falls
+  const im = L.lamps; im.visible = n > 0.02 && weather.storm < 0.95; if (!im.visible) return; // they are let go as the night falls, but nobody lets one go into a storm
   im.count = qLevel === 'low' ? SKY_LAMPS / 2 : SKY_LAMPS;
   for (let i = 0; i < im.count; i++) {
     const l = L.list[i], y = (l.y0 + L.t * l.v) % SKY_TOP;
-    _lm.compose(_lv.set(l.x + Math.sin(L.t * 0.25 + l.p) * 3 + y * 0.12, l.g + y, l.z - y * 0.25 + Math.cos(L.t * 0.2 + l.p) * 2), _lq.setFromEuler(_le.set(Math.sin(L.t * 0.6 + l.p) * 0.08, l.p, Math.cos(L.t * 0.5 + l.p) * 0.08)), _ls.setScalar(l.k * n * Math.min(1, y / 4) * Math.min(1, (SKY_TOP - y) / 10)));
+    _lm.compose(_lv.set(l.x + Math.sin(L.t * 0.25 + l.p) * 3 + y * 0.12, l.g + y, l.z - y * 0.25 + Math.cos(L.t * 0.2 + l.p) * 2), _lq.setFromEuler(_le.set(Math.sin(L.t * 0.6 + l.p) * 0.08, l.p, Math.cos(L.t * 0.5 + l.p) * 0.08)), _ls.setScalar(l.k * n * (1 - weather.storm) * Math.min(1, y / 4) * Math.min(1, (SKY_TOP - y) / 10)));
     im.setMatrixAt(i, _lm);
   }
   im.instanceMatrix.needsUpdate = true;
@@ -147,7 +147,7 @@ function restHud() {
   $('roRest').classList.toggle('on', rest.mode === 'off' && rest.t < 8);
 }
 function restFrame(dt) {
-  const R = roam, r = rest, k = R.keys, gas = k.up || k.down || k.hb || k.nos, turn = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+  const R = roam, r = rest, k = R.keys, gas = k.up || k.down || k.hb || k.nos, turn = Math.trunc(steerInput(k) * 1.8);
   const here = R.deck && R.deck.jump && inLookout(R.x, R.z) && Math.abs(R.y - LOOK.y) < 1 && !ev.active && !amb.call && !taxi.fare;
   if (!here) { if (r.mode !== 'drive' || r.off > 0 || r.t > 0) restReset(); return; }
   r.t += dt;

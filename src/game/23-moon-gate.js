@@ -16,7 +16,7 @@ const MOON = (() => {
   const arches = [34]; for (let a = 96, st = 21; a < 280; a += st, st = Math.max(10.5, st * 0.93)) arches.push(a);
   return {
     // quiet: traffic and bots stay off it
-    road: { type: 'street', w: 14, wAt: (s) => 14 - 3 * clamp((s - DECK) / 40, 0, 1), pts, cum, len: total, closed: false, jump: true, quiet: true, hAt: h, slopeAt: slope, marks: [] },
+    road: { type: 'street', w: 14, wAt: (s) => 14 - 3 * clamp((s - DECK) / 40, 0, 1), pts, cum, len: total, closed: false, jump: true, quiet: true, fork: true, hAt: h, slopeAt: slope, marks: [] },
     LIP, EDGE, DECK, TL, DX, DZ, up, down, at, arches, rings: [289, 345, 404],
     BOOST: [140, 295, 9.5, 57], // from s, to s, push (m/s2), and the speed (m/s) it fades out at
     lat: (x, z) => (z - A[1]) * DX - (x - A[0]) * DZ, // metres to the right of the bridge's axis
@@ -53,7 +53,7 @@ function airStep(dt) {
   const before = projectRoad(M.road, R.x, R.z);
   if (a.side > 0 && al > 15) {
     const left = Math.max(0.35, (a.vy + Math.sqrt(Math.max(0, a.vy * a.vy + 2 * JUMP_G * (R.y - 4)))) / JUMP_G);
-    la += ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * 2.5 * dt;
+    la += steerInput(k) * 2.5 * dt;
     const lands = M.lat(R.x, R.z) + la * left, miss = lands - clamp(lands, -4.2, 4.2);
     la -= clamp(2 * miss / (left * left), -9, 9) * dt;
   }
@@ -65,7 +65,7 @@ function airStep(dt) {
   R.h += R.yr * dt;
   const fx = Math.cos(R.h), fz = Math.sin(R.h);
   R.vf = R.vx * fx + R.vz * fz; R.vl = R.vz * fx - R.vx * fz; R.wheelA += R.vf / p.r * dt;
-  const sIn = (k.right ? 1 : 0) - (k.left ? 1 : 0); R.steer += (sIn * 0.12 - R.steer) * Math.min(1, dt * 8);
+  const sIn = steerInput(k); R.steer += (sIn * 0.12 - R.steer) * Math.min(1, dt * 8);
   R.thr += ((k.up ? 1 : 0) - R.thr) * Math.min(1, dt * 10); R.shiftT = 0; R.acc += (0 - R.acc) * Math.min(1, dt * 4); R.lat += (0 - R.lat) * Math.min(1, dt * 4);
   R.rpm += ((k.up ? p.redline - 200 : p.idle * 2) - R.rpm) * Math.min(1, dt * 3); // no load: the engine spins up
   R.nos = Math.min(1, R.nos + dt * 0.03); R.bt = Math.max(0, (R.bt || 0) - dt * 0.06);
@@ -208,9 +208,16 @@ function buildMoonGate({ chunkOf, mm, group }) {
   beam(at(s1, 0, c1 + R1 + 0.7), at(s1, 0, c1 + R1 + 2.4), 0.5, RED, g(RED));
   for (const [s, l] of [[318, -14], [334, 17], [362, -18], [378, 15]]) { beam(at(s, l, -0.6), at(s, l, 0.7), 1.1, RED); beam(at(s, l, 0.7), at(s, l, 1.1), 0.4, AMB, g(AMB)); } // buoys
   const P = (s) => { const p = at(s, 0, 0); return [p[0], p[2]]; };
-  mm.push({ k: 'road', type: 'highway', w: W, pts: [P(8), P(LIP)] }, { k: 'road', type: 'highway', w: 12, pts: [P(EDGE), ...HILL.pts] });
+  mm.push({ k: 'road', type: 'highway', w: W, pts: [P(8), P(LIP)] }, { k: 'road', type: 'highway', w: 12, pts: [P(EDGE), ...HILL.pts] }, { k: 'road', type: 'highway', w: 12, pts: PASS.pts }, { k: 'road', type: 'highway', w: 12, pts: FORK.link.pts });
   drops.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.06, 0.06), new THREE.MeshBasicMaterial({ color: '#ffffff' }), drops.n);
   drops.mesh.frustumCulled = false; drops.mesh.visible = false; drops.mesh.setColorAt(0, new THREE.Color('#ffffff')); group.add(drops.mesh);
+}
+// cut the edge of `road` that passes s = at in two with a new junction there; clr: how far lanes stop short of it
+function splitEdge(road, at, node, clr) {
+  const { edges } = world, e = edges.find((q) => q.road === road && ((at > q.s0 && at < q.s1) || (at + road.len > q.s0 && at + road.len < q.s1))), s = at > e.s0 && at < e.s1 ? at : at + road.len;
+  const rest = { ...e, id: edges.length, s0: s, a: node, cA: clr, xA: false, lo: s + clr }; edges.push(rest);
+  e.b.edges.splice(e.b.edges.lastIndexOf(e), 1, rest); // the far half now arrives there
+  Object.assign(e, { s1: s, b: node, cB: clr, xB: false, hi: s - clr }); road.marks.push({ s: at, node }); node.roads.add(road); node.edges.push(e, rest);
 }
 /* Put the hill road on the finished lane graph: it starts as a dead end after the gap and meets the island's loop road at
    a new junction. Done after the city is built, so the street furniture (and with it the fixed random sequence that lays
@@ -219,10 +226,7 @@ function joinMoonRoad() {
   const { nodes, edges } = world, r = MOON.road, s0 = MOON.DECK + 5, [x, z] = HILL.end, isle = world.roads.find((q) => q.isle), at = projectRoad(isle, x, z).s;
   const node = (px, pz, ...roads) => { const n = { id: nodes.length, x: px, z: pz, roads: new Set(roads), edges: [] }; nodes.push(n); return n; };
   const p0 = rPoint(r, s0), top = node(p0.x, p0.z, r), foot = node(x, z, r, isle);
-  const e = edges.find((q) => q.road === isle && ((at > q.s0 && at < q.s1) || (at + isle.len > q.s0 && at + isle.len < q.s1))), s = at > e.s0 && at < e.s1 ? at : at + isle.len;
-  const rest = { ...e, id: edges.length, s0: s, a: foot, cA: 5.5, xA: false, lo: s + 5.5 }; edges.push(rest);
-  e.b.edges.splice(e.b.edges.lastIndexOf(e), 1, rest); // the far half now arrives there
-  Object.assign(e, { s1: s, b: foot, cB: 5.5, xB: false, hi: s - 5.5 }); isle.marks.push({ s: at, node: foot });
+  splitEdge(isle, at, foot, 5.5);
   const hill = { id: edges.length, road: r, type: r.type, s0, s1: r.len, a: top, b: foot, cA: 0, cB: 8, xA: false, xB: false, lo: s0, hi: r.len - 8 }; edges.push(hill);
-  top.edges.push(hill); foot.edges.push(e, rest, hill);
+  top.edges.push(hill); foot.edges.push(hill);
 }

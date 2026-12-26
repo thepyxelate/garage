@@ -12,17 +12,6 @@ function updateSignals() {
   if (m.instanceColor) m.instanceColor.needsUpdate = true;
 }
 
-/* ---- rain in the city ---- */
-function setRoamRain(on) {
-  roam.rain = on;
-  if (on && !world.rainMesh) { world.rainMesh = makeRain(); world.group.add(world.rainMesh); }
-  if (world.rainMesh) world.rainMesh.visible = on;
-  Object.assign(world.roadMat, on ? { roughness: 0.2, metalness: 0.35 } : { roughness: 0.78, metalness: 0.0 });
-  setNight(night.n < 0 ? nightAt(roam.z) : night.n); // fog, sky and reflections for this weather and place
-  const b = $('roRain'); b.textContent = 'Rain (T): ' + (on ? 'On' : 'Off'); b.setAttribute('aria-pressed', String(on));
-  try { localStorage.setItem('raven-rs-rain', on ? '1' : '0'); } catch (e) { /* storage unavailable */ }
-}
-
 /* ---- routes on the lane graph ---- */
 function nearestNode(x, z) { let best = null, bd = Infinity; for (const n of world.nodes) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; best = n; } } return best; }
 function routeBetween(a, b) {

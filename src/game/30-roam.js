@@ -18,13 +18,13 @@ async function startRoam(spawn) {
   for (const e of Object.values(ENVS)) e.group.visible = false;
   world.group.visible = true;
   scene.environment = world.env; scene.background = world.bg; scene.fog = world.fog; renderer.toneMappingExposure = 0.95;
-  camera.near = 0.5; camera.far = 900; camera.updateProjectionMatrix();
+  camera.near = 0.5; camera.far = 900; camera.fov = camera.aspect < 1.1 ? 70 : 60; camera.updateProjectionMatrix(); // the driving lens from the first frame
   document.documentElement.style.setProperty('--accent', '#ff5fa8'); document.documentElement.style.setProperty('--accent-ink', '#1d0010');
   Object.assign(R, { active: true, x: sp.x, z: sp.z, h: sp.h, vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, steer: 0, gear: 1, rpm: 950, shiftT: 0, thr: 0, nos: 1, drift: false, yr: 0, spin: 0, rearSlip: 0, slipA: 0, liftT: 0, acc: 0, lat: 0, keys: {}, camH: sp.h, shake: 0, chat: false, deck: null, y: 0, slopeF: 0, air: null, sunk: 0, boost: 0, photo: false, mapOpen: false });
   deckUpdate();
   night.n = -1; restReset(); R.squat = 0; R.roll = 0;
   let rainOn = false; try { rainOn = localStorage.getItem('raven-rs-rain') === '1'; } catch (e) { /* storage unavailable */ }
-  setRoamRain(rainOn);
+  weatherReset(rainOn);
   R.ph = physicsFor(cfg, 1);
   R.eng = { ph: R.ph, rpm: 950, thr: 0, shiftT: 0, launched: true, blown: false, nosT: 0 };
   carRig.rotation.set(0, 0, 0); carRig.rotation.order = 'YXZ';
@@ -39,9 +39,10 @@ async function startRoam(spawn) {
   for (const p of net.players.values()) tagFor(p.id);
   if (window.ravenConnectNow) window.ravenConnectNow(); // start Firebase now if the idle-time connect hasn't run yet
   net.enter();
-  roamFrame(0);
-  try { await renderer.compileAsync(scene, camera); } catch (e) { /* compile on first draw instead */ }
-  $('loading').hidden = true;
+  R.warming = true; roamFrame(0); // nothing is drawn until the shaders are ready
+  try { await compileScene(Object.values(ENVS).map((e) => e.group)); } catch (e) { /* compile on first draw instead */ }
+  R.warming = false; $('loading').hidden = true;
+  if (!R.active) return; // left again while it was loading
   audioStart();
   showChat(net.players.keys().next().value, 'Welcome to the city, ' + myName + '! Press Enter to chat.');
 }
@@ -91,7 +92,6 @@ function roamFrame(dtRaw) {
   }
   collideVehicles(); if (!aloft(R)) collideStatic();
   updateSignals(); fallenFrame(dt); eventFrame(dt); jobsFrame(dt); styleUpdate(dt);
-  if (R.rain && world.rainMesh) updateRain(world.rainMesh, dt);
   world.beamPivot.rotation.y += dt * 0.7;
   // bots publish snapshots at 10 Hz, like players on the network would
   const now = performance.now() / 1000;
@@ -163,7 +163,7 @@ function roamFrame(dtRaw) {
   world.far.position.set(camera.position.x, 0, camera.position.z);
   moonFrame(dt);
   // show only chunks near the camera (the rest are in the fog anyway)
-  nightFrame(dt); lodUpdate(dt); hillFrame(); nightLifeFrame(dt);
+  weatherFrame(dt); nightFrame(dt); lodUpdate(dt); hillFrame(); nightLifeFrame(dt); passFrame(dt);
   // sound
   const spd = Math.hypot(R.vx, R.vz);
   Object.assign(R.eng, { rpm: R.rpm, thr: R.thr, shiftT: R.shiftT, nosT: R.nosOn ? 1 : 0, v: spd, slide: spd < 3 ? (R.spin > 0.2 ? 0.6 : 0) : Math.max(R.spin * 0.8, R.keys.hb ? 0.75 : 0, clamp((R.rearSlip - 0.13) / 0.25, 0, 1)) });
@@ -202,12 +202,12 @@ function drawMinimap() {
   g.clearRect(0, 0, W, W); g.save();
   g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 4, 0, Math.PI * 2); g.clip();
   g.fillStyle = '#0d0f17'; g.fillRect(0, 0, W, W);
-  g.translate(W / 2, W / 2); g.rotate(rot); g.scale(k, k); g.translate(-(R.x + 1000) * s, -(R.z + 1000) * s);
+  g.translate(W / 2, W / 2); g.rotate(rot); g.scale(k, k); g.translate(-(R.x - MAP.x) * s, -(R.z - MAP.z) * s);
   g.drawImage(world.map, 0, 0);
   const route = ev.active && ev.pts ? ev.pts : roam.gpsR ? [[R.x, R.z, 0], ...roam.gpsR.pts.slice(roam.gpsR.idx)] : roam.gps;
-  if (route) { g.strokeStyle = ev.active ? '#ffb547' : '#ff5fa8'; g.lineWidth = 7 / k; g.lineJoin = 'round'; g.beginPath(); route.forEach(([x, z], i) => { const a = (x + 1000) * s, b = (z + 1000) * s; if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke(); }
-  if (!ev.active) for (const m of markers) { g.fillStyle = m.def.color; g.beginPath(); g.arc((m.x + 1000) * s, (m.z + 1000) * s, 7 / k, 0, Math.PI * 2); g.fill(); }
-  if (ev.active && ev.cps && ev.cps[ev.next]) { const c = ev.cps[ev.next]; g.strokeStyle = '#ffffff'; g.lineWidth = 3 / k; g.beginPath(); g.arc((c.x + 1000) * s, (c.z + 1000) * s, 9 / k, 0, Math.PI * 2); g.stroke(); }
+  if (route) { g.strokeStyle = ev.active ? '#ffb547' : '#ff5fa8'; g.lineWidth = 7 / k; g.lineJoin = 'round'; g.beginPath(); route.forEach(([x, z], i) => { const a = (x - MAP.x) * s, b = (z - MAP.z) * s; if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke(); }
+  if (!ev.active) for (const m of markers) { g.fillStyle = m.def.color; g.beginPath(); g.arc((m.x - MAP.x) * s, (m.z - MAP.z) * s, 7 / k, 0, Math.PI * 2); g.fill(); }
+  if (ev.active && ev.cps && ev.cps[ev.next]) { const c = ev.cps[ev.next]; g.strokeStyle = '#ffffff'; g.lineWidth = 3 / k; g.beginPath(); g.arc((c.x - MAP.x) * s, (c.z - MAP.z) * s, 9 / k, 0, Math.PI * 2); g.stroke(); }
   g.setTransform(1, 0, 0, 1, 0, 0);
   for (const p of net.players.values()) {
     if (p.x === undefined) continue;
@@ -265,6 +265,16 @@ for (const b of $('roPad').querySelectorAll('[data-key]')) {
   const k = b.dataset.key, set = (on) => { if (!roam.active) return; roam.keys[k] = on; b.classList.toggle('held', on); };
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (audio && audio.ctx.state === 'suspended') audio.ctx.resume().catch(() => {}); try { b.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } set(true); });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, () => set(false));
+}
+// steering: a slider. Any distance from the middle counts, so a small correction is a small movement of the thumb
+{
+  const box = $('roSteer'), knob = box.firstElementChild; let id = null;
+  const set = (v) => { const w = box.clientWidth / 2 - 38; knob.style.transform = v ? `translateX(${(v * w).toFixed(1)}px)` : ''; box.setAttribute('aria-valuenow', Math.round(v * 100)); if (roam.active) roam.keys.turn = v; };
+  const move = (e) => { const r = box.getBoundingClientRect(); set(clamp((e.clientX - r.left - r.width / 2) / (r.width / 2 - 38), -1, 1)); };
+  const end = (e) => { if (e.pointerId !== id) return; id = null; box.classList.remove('held'); set(0); };
+  box.addEventListener('pointerdown', (e) => { if (!roam.active || id !== null) return; e.preventDefault(); if (audio && audio.ctx.state === 'suspended') audio.ctx.resume().catch(() => {}); id = e.pointerId; try { box.setPointerCapture(id); } catch (err) { /* ignore */ } box.classList.add('held'); move(e); });
+  box.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(t, end);
 }
 const PAD_ACTS = { e: () => (ev.phase === 'done' ? closeResult() : interact()), g: () => thankNearest(), m: () => setMap(!roam.mapOpen) };
 for (const b of $('roPad').querySelectorAll('[data-act]')) b.addEventListener('click', () => { if (roam.active) PAD_ACTS[b.dataset.act](); });
