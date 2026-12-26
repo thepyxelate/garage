@@ -30,13 +30,20 @@ const HILL = (() => {
     const m = smooth01((100 - x) / 80) * smooth01((x + 480) / 80) * smooth01((1700 - z) / 60);
     return -3 + (t + 3) * m;
   };
-  const ground = (x, z) => { // cut to the road where the road lies on the hill, kept under it where the road is a viaduct
+  const uncut = (x, z) => { // cut to the road where the road lies on the hill, kept under it where the road is a viaduct
     let t = base(x, z); if (z < 1290) return t;
     const [d, p] = near(x, z, 405); if (d < 17) { const y = p.y - 0.14; t = y + (t - y) * smooth01((d - 8) / 9); }
     const [e, q] = near(x, z); if (q.s < 405 && e < 14) t = Math.min(t, q.y - 2);
     return t;
   };
-  return { RD, pts, hAt, near, base, ground, LEN: s, CREST, DOWN, FOOT, VIA: 412, W: 11, end: [x, z] };
+  const ground = (x, z) => { // and cut to the mountain pass, which leaves from here
+    let t = uncut(x, z); if (x < -170 && z > 1290) {
+      const [f, r] = PASS.near(x, z), k = FORK.w(x, z); if (f < 40 && x < -200) { const y = r.y - 0.4; t = y + (t - y) * smooth01((f - 9) / 26); }
+      if (k) t += (Math.min(t, FORK.plane(x, z) - 0.45) - t) * k;
+    }
+    return t;
+  };
+  return { RD, pts, hAt, near, base, uncut, ground, LEN: s, CREST, DOWN, FOOT, VIA: 412, W: 11, end: [x, z] };
 })();
 const MARINA = [-384, 1128, -16, 1232]; // the basin in the middle of the island
 
@@ -82,7 +89,7 @@ function girihTexture() {
    always drawn; trims, shutters, balconies, awnings and plants go into 70 m detail cells that are only drawn close by
    (hillFrame). A house therefore never changes its lights or outline as you come near, it only gains detail. */
 function buildHill({ chunkOf, rect, taken, mm, group }) {
-  const { RD, near, base, ground, W, VIA } = HILL, SH = hillShapes(), { unit, cyl, disc, cone, tree, blob, gem, hull } = SH;
+  const { RD, near, base, uncut, ground, W, VIA } = HILL, SH = hillShapes(), { unit, cyl, disc, cone, tree, blob, gem, hull } = SH;
   const W0 = [0, 0, 0, 0], Z4 = [[0, 0], [0, 0], [0, 0], [0, 0]], Y = new THREE.Vector3(0, 1, 0);
   let sd = 77; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, pk = (a) => a[Math.floor(R() * a.length)];
   const L = (h) => lin(h), g = (c, k = 1) => [c[0] * k, c[1] * k, c[2] * k, 1];
@@ -112,13 +119,14 @@ function buildHill({ chunkOf, rect, taken, mm, group }) {
 
   // --- the road ---
   const off = (p, l) => [p.x - Math.sin(p.h) * l, p.z + Math.cos(p.h) * l], half = (d) => (d < 40 ? 7 - 1.5 * d / 40 : W / 2), V0 = rowV(1, 0), V1 = rowV(1, 1);
-  const railEnd = HILL.LEN - 14, last = RD.length - 1;
+  const lamps = [], railEnd = HILL.LEN - 14, last = RD.length - 1;
   for (let i = 0; i < last;) {
     const a = RD[i], hair = Math.abs(a.k) > 0.035, j = Math.min(last, i + (a.k ? 2 : 4)), b = RD[j], H = half(a.s), G = half(b.s), via = a.s < VIA;
-    const q = (p, l, y) => { const [x, z] = off(p, l); return [x, p.y + y, z]; };
+    const q = (p, l, y) => { const [x, z] = off(p, l); return [x, FORK.lay(x, z, p.y) + y, z]; };
     chunkOf(a.x, a.z).road.quad(q(a, -H, 0.07), q(b, -G, 0.07), q(b, G, 0.07), q(a, H, 0.07), W0, [[a.s / 16, V0], [b.s / 16, V0], [b.s / 16, V1], [a.s / 16, V1]], W0, [0, 1, 0]);
     if (b.s < railEnd) for (const e of [-1, 1]) {
       if (e > 0 && a.s > HILL.CREST && Math.abs(a.x - LOOK.x) < 11) continue; // the way on to the lookout
+      if (a.s > 560 && a.s < 625 && FORK.open(...off(RD[(i + j) >> 1], (H + 0.2) * e), MOON.road)) continue; // the way on to the mountain pass
       const n = [-Math.sin(a.h) * e, 0, Math.cos(a.h) * e], o = H * e, o2 = G * e, t = 0.35 * e, dn = via ? -1.2 : -1;
       quad(q(a, o + t, dn), q(b, o2 + t, dn), q(b, o2 + t, 0.85), q(a, o + t, 0.85), RAIL, W0, n);
       quad(q(a, o, 0), q(b, o2, 0), q(b, o2, 0.85), q(a, o, 0.85), RAIL, W0, [-n[0], 0, -n[2]]);
@@ -133,11 +141,11 @@ function buildHill({ chunkOf, rect, taken, mm, group }) {
     const a = RD[i], hair = Math.abs(a.k) > 0.035, H = half(a.s);
     if (i % 34 === 0 && a.s < VIA && Math.abs(a.z - 1260) > 11 && Math.abs(a.z - 1100) > 12) put(unit, a.x, (a.y - 4) / 2, a.z, -a.h, 2, a.y + 2, 4, CONC); // viaduct piers, clear of the loop road
     if (i % 22 === 0) { // lamps, on the outside of the bends
-      const e = hair ? -Math.sign(a.k) : (i / 22) % 2 ? 1 : -1, [lx, lz] = off(a, (H + 0.9) * e), [ax, az] = off(a, (H - 1.3) * e), [px, pz] = off(a, (H - 3) * e), up = (RD[i + 2].y - a.y) / 2;
+      const e = hair ? -Math.sign(a.k) : (i / 22) % 2 ? 1 : -1, [lx, lz] = off(a, (H + 0.9) * e), [ax, az] = off(a, (H - 1.3) * e), [px, pz] = off(a, (H - 3) * e), up = (RD[i + 2].y - a.y) / 2; if (FORK.open(lx, lz, MOON.road)) continue;
       put(unit, lx, a.y + 3.2, lz, 0, 0.16, 6.8, 0.16, POLE); put(unit, (lx + ax) / 2, a.y + 6.5, (lz + az) / 2, -a.h, 0.14, 0.12, 2.4, POLE); put(unit, ax, a.y + 6.4, az, -a.h, 0.8, 0.16, 0.5, WARM, g(WARM));
-      glows.push([px, a.y + 0.2, pz, 11, 11, '#ffb56a', 0.34, up * Math.cos(a.h), up * Math.sin(a.h)]);
+      glows.push([px, a.y + 0.2, pz, 11, 11, '#ffb56a', 0.34, up * Math.cos(a.h), up * Math.sin(a.h)]); lamps.push([ax, a.y + 6.4, az, [a.x, a.y, a.z], a.h, up, '#ffbe78', 1]);
     }
-    if (hair && i % 6 === 0) { const [cx, cz] = off(a, -(H + 0.6) * Math.sign(a.k)); put(unit, cx, a.y + 1.5, cz, -a.h, 1.6, 0.8, 0.12, WHITE, g(WHITE, 0.55)); put(unit, cx, a.y + 1.5, cz, -a.h, 0.5, 0.82, 0.16, RED, g(RED, 0.9)); }
+    if (hair && i % 6 === 0) { const [cx, cz] = off(a, -(H + 0.6) * Math.sign(a.k)); if (FORK.open(cx, cz, MOON.road)) continue; put(unit, cx, a.y + 1.5, cz, -a.h, 1.6, 0.8, 0.12, WHITE, g(WHITE, 0.55)); put(unit, cx, a.y + 1.5, cz, -a.h, 0.5, 0.82, 0.16, RED, g(RED, 0.9)); }
     if (i > HILL.CREST + 6 && i < HILL.FOOT - 60 && (i - HILL.CREST - 6) % 16 === 0 && !a.k && a.s > 520) { // strings of bulbs over the straights
       const p = off(a, -7), q = off(a, 7); for (const [x, z] of [p, q]) put(unit, x, a.y + 3.4, z, 0, 0.12, 6.8, 0.12, POLE);
       for (let k = 0; k <= 9; k++) { const t = k / 9; put(gem, p[0] + (q[0] - p[0]) * t, a.y + 6.7 - Math.sin(t * Math.PI) * 1.1, p[1] + (q[1] - p[1]) * t, 0, 0.16, 0.2, 0.16, WARM, g(k % 3 ? WARM : L('#ff7a5c'))); }
@@ -175,7 +183,7 @@ function buildHill({ chunkOf, rect, taken, mm, group }) {
   };
   const dome = (x, y, z, r, big) => { put(big ? SH.dome : SH.domeS, x, y, z, 0, r, r, r, TQ, g(TQ, 0.3)); put(cyl, x, y - 0.25, z, 0, r * 1.08, 0.6, r * 1.08, TRIM, g(AMB, 0.8)); put(unit, x, y + r * 1.49, z, 0, 0.12, r * 0.3, 0.12, AMB, g(AMB, 0.7)); put(gem, x, y + r * 1.7, z, 0, r * 0.12, r * 0.17, r * 0.12, WARM, g(WARM)); };
   const bush = (x, y, z, k = 4) => detail(() => { for (let i = 0; i < k; i++) { const c = pk(FLOWER), r = 0.6 + R() * 0.6; put(blob, x + (R() - 0.5) * 1.6, y - i * 0.95, z - R() * 0.5, R() * 6, r, r * 0.8, r * 0.6, c, g(c, 0.24)); } });
-  const cypress = (x, z) => { const s = 5 + R() * 4; put(tree, x, ground(x, z) + s / 2, z, 0, 0.95, s, 0.95, GREEN, g(GREEN, 0.1)); };
+  const cypress = (x, z) => { const s = 5 + R() * 4; if (x < -200 && PASS.near(x, z)[0] < 12) return; put(tree, x, ground(x, z) + s / 2, z, 0, 0.95, s, 0.95, GREEN, g(GREEN, 0.1)); };
   const parasol = (x, y, z) => { const c = pk([TRIM, L('#e2574c'), TQ]); detail(() => { put(unit, x, y + 1.1, z, 0, 0.07, 2.2, 0.07, TRIM); put(cone, x, y + 2.3, z, 0, 1.3, 0.55, 1.3, c, g(c, 0.4)); }); };
   const pool = (x, z, w, d, y, y0) => { buf(x, z).box(x - w / 2, z - d / 2, x + w / 2, z + d / 2, y0, y, STONE, W0, TRIM); put(unit, x, y + 0.04, z, 0, w * 0.74, 0.08, d * 0.55, CYAN, g(CYAN, 0.85)); band(side(x, z, w, d, 0), y - 0.5, 0.18, 0.06, AMB, 1); parasol(x - w * 0.42, y, z); parasol(x + w * 0.42, y, z + 0.4); glows.push([x, y + 0.3, z, w * 0.7, d, '#3fd0ff', 0.35]); };
   const turret = (x, z, r, y0, y1, col, pointed) => {
@@ -184,12 +192,16 @@ function buildHill({ chunkOf, rect, taken, mm, group }) {
     if (pointed) { put(cone, x, y1 + r * 0.8, z, 0, r * 1.25, r * 1.6, r * 1.25, TERRA, wash(TERRA, 0.2)); put(cyl, x, y1, z, 0, r * 1.22, 0.25, r * 1.22, TRIM, g(AMB, 0.7)); } else dome(x, y1 + 0.3, z, r * 1.06);
   };
   // a free plot for a w x d building: off the road, off its neighbours, on dry land; returns the floor height
+  let cut = -1; const ghostEnd = () => { if (cut >= 0) { glows.length = cut; cut = -1; own = null; } };
   const site = (x, z, w, d, m = 9) => {
+    ghostEnd();
     if (z < 1492 && x > -240 && x < -106 && m > 5) return null; // the serpentine's slope stays open, so the whole descent is in view
     if (near(x, z)[0] < Math.max(w, d) * 0.6 + m) return null;
     for (const q of plots) if (Math.abs(q[0] - x) < (q[2] + w) / 2 + 1.5 && Math.abs(q[1] - z) < (q[3] + d) / 2 + 2) return null;
-    if (Math.min(ground(x - w / 2, z), ground(x + w / 2, z)) < 0.7) return null;
-    plots.push([x, z, w, d]); return Math.max(ground(x - w / 2, z - d / 2), ground(x + w / 2, z - d / 2)) + 0.4;
+    if (Math.min(uncut(x - w / 2, z), uncut(x + w / 2, z)) < 0.7) return null;
+    // a house in the way of the mountain pass is built into a buffer nobody draws, so all the others stay as they were
+    const ghost = x < -190 && PASS.near(x, z)[0] < 24; if (ghost) { own = new GeoBuf(); cut = glows.length; }
+    plots.push([x, z, w, d, ghost]); return Math.max(ground(x - w / 2, z - d / 2), ground(x + w / 2, z - d / 2)) + 0.4;
   };
   const doorstep = (x, z, w, y) => glows.push([x, y + 0.4, z - 4, w * 0.65, 6, '#ffb060', 0.4, 0, 0.21]);
 
@@ -271,10 +283,10 @@ function buildHill({ chunkOf, rect, taken, mm, group }) {
   for (const [x, z] of [[-254, 1470], [-90, 1424], [-254, 1382], [-92, 1338], [-92, 1466], [-254, 1424]]) villa(x, z);
   for (let z = 1320; z < 1500; z += 22) for (let x = -458 + R() * 8; x < 62; x += 8) { const q = R(); if (q < 0.42) villa(x, z); else if (q < 0.82) mansion(x, z, 2 + Math.floor(R() * 2)); else terraces(x, z, 4); }
   for (let z = 1524; z < 1650; z += 27) for (let x = -440 + R() * 8; x < 62; x += 9) {
-    const q = R(); if (R() < 0.16) { if (near(x, z)[0] > 14) { cypress(x, z); cypress(x + 3, z + 2); cypress(x - 3, z + 1); plots.push([x, z, 9, 8]); } continue; }
+    const q = R(); if (R() < 0.16) { ghostEnd(); if (near(x, z)[0] > 14) { cypress(x, z); cypress(x + 3, z + 2); cypress(x - 3, z + 1); plots.push([x, z, 9, 8]); } continue; }
     if (q < 0.2) villa(x, z); else if (q < 0.8) mansion(x, z); else terraces(x, z, 6);
   }
-  dim = 1;
+  ghostEnd(); dim = 1;
 
   // --- the marina ---
   const yacht = (x, z, ry, len) => {
@@ -293,7 +305,7 @@ function buildHill({ chunkOf, rect, taken, mm, group }) {
   buildNightLife({ put, quad, grad, detail, into, yacht, bush, lattice, glows, rect, taken, wash, g, L, SH, Z4, ground, C: { WARM, AMB, POLE, STONE, TRIM, DARK, TQ } });
 
   // --- palms ---
-  const PG = roamPalmGeo(), TR = L('#5a4636'), LF = L('#4a6b3e'), palm = (x, z, y) => { const s = 0.8 + R() * 0.4, r = R() * 6; if (Math.abs(x - LOOK.x) < 19 && z > 1452 && z < LOOK.road) return; /* the lookout's view stays open */ put(PG.trunk, x, y, z, r, s, s, s, TR); put(PG.leaves, x, y, z, r, s, s, s, LF); };
+  const PG = roamPalmGeo(), TR = L('#5a4636'), LF = L('#4a6b3e'), palm = (x, z, y) => { const s = 0.8 + R() * 0.4, r = R() * 6; if (x < -200 && PASS.near(x, z)[0] < 12) return; if (Math.abs(x - LOOK.x) < 19 && z > 1452 && z < LOOK.road) return; /* the lookout's view stays open */ put(PG.trunk, x, y, z, r, s, s, s, TR); put(PG.leaves, x, y, z, r, s, s, s, LF); };
   for (let i = 430; i < RD.length - 40; i += 17) { const [x, z] = off(RD[i], i % 2 ? 8.8 : -8.8); if (near(x, z)[0] > 8) palm(x, z, ground(x, z)); }
   for (let i = 0; i < 80; i++) { const x = -262 + R() * 175, z = 1318 + R() * 170; if (near(x, z)[0] > 10) palm(x, z, ground(x, z) - 0.2); }
 
@@ -306,21 +318,25 @@ function buildHill({ chunkOf, rect, taken, mm, group }) {
   for (let i = 0; i < N.count; i++) {
     const x = pos[i * 3], z = pos[i * 3 + 2], rock = smooth01((0.93 - N.getY(i)) / 0.12), moon = 0.55 + 0.6 * Math.max(0, -N.getZ(i) * 0.5 + N.getY(i) * 0.3);
     let w = 0.42 * Math.exp(-Math.max(0, near(x, z)[0] - 5) / 7);
-    for (const q of plots) { const e = Math.hypot(Math.max(0, Math.abs(q[0] - x) - q[2] / 2), Math.max(0, Math.abs(q[1] - z) - q[3] / 2)); if (e < 14) w = Math.max(w, 0.2 * Math.exp(-e / 5)); }
+    for (const q of plots) { if (q[4]) continue; const e = Math.hypot(Math.max(0, Math.abs(q[0] - x) - q[2] / 2), Math.max(0, Math.abs(q[1] - z) - q[3] / 2)); if (e < 14) w = Math.max(w, 0.2 * Math.exp(-e / 5)); }
     for (let k = 0; k < 3; k++) col.push((c0[k] + (c1[k] - c0[k]) * rock) * moon * 1.4 + A[k] * w * 0.6);
   }
   tg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const slope = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true }));
   // pools of light: one additive mesh, faded in with the night
   const gp = [], gu = [], gc = [], gi = [];
-  glows.forEach(([x, y, z, a, b, c, k, sx = 0, sz = 0], n) => { const C = L(c); gp.push(x - a, y - a * sx - b * sz, z - b, x + a, y + a * sx - b * sz, z - b, x + a, y + a * sx + b * sz, z + b, x - a, y - a * sx + b * sz, z + b); gu.push(0, 0, 1, 0, 1, 1, 0, 1); for (let q = 0; q < 4; q++) gc.push(C[0] * k, C[1] * k, C[2] * k); gi.push(n * 4, n * 4 + 2, n * 4 + 1, n * 4, n * 4 + 3, n * 4 + 2); });
+  glows.forEach(([x, y, z, a, b, c, k, sx = 0, sz = 0]) => {
+    const C = L(c), fork = FORK.close(x, z) && [[-a, -b], [a, -b], [a, b], [-a, b], [0, 0]].some(([i, j]) => FORK.w(x + i, z + j) > 0), n = fork ? 4 : 1, o = gp.length / 3; // at the junction they follow the road
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, w = j / n * 2 - 1, px = x + u * a, pz = z + w * b, l = y + u * a * sx + w * b * sz; gp.push(px, fork ? FORK.lay(px, pz, l - 0.2) + 0.2 : l, pz); gu.push(i / n, j / n); gc.push(C[0] * k, C[1] * k, C[2] * k); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = o + j * (n + 1) + i, p = q + n + 1; gi.push(q, p + 1, q + 1, q, p, p + 1); }
+  });
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(gu, 2)); gg.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3)); gg.setIndex(gi);
   const glow = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ map: radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); glow.renderOrder = 2;
-  const girih = lattice.mesh(new THREE.MeshBasicMaterial({ map: girihTexture(), side: THREE.DoubleSide, color: new THREE.Color(0.95, 0.78, 0.62) }), false);
+  world.girih = new THREE.MeshBasicMaterial({ map: girihTexture(), side: THREE.DoubleSide, color: new THREE.Color(0.95, 0.78, 0.62) }); const girih = lattice.mesh(world.girih, false);
   const whole = new THREE.Group(); whole.add(slope, glow, girih); group.add(whole);
   for (const [c, t] of tiers) c.tiers = t;
   mm.push({ k: 'hill', x0: -462, z0: 1300, x1: 80, z1: 1672 }, { k: 'basin', x0: MARINA[0], z0: MARINA[1], x1: MARINA[2], z1: MARINA[3] });
-  world.hill = { whole, slope, glow, cells: [...cells.values()], houses: plots.length, meshes: [] };
+  world.hill = { whole, slope, glow, lamps, cells: [...cells.values()], houses: plots.filter((q) => !q[4]).length, meshes: [] };
 }
 // the detail cells become meshes once the shared city material exists
 function finishHill(cityMat, group) {

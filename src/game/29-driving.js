@@ -2,6 +2,8 @@
 const roam = { active: false, y: 0, deck: null, rain: false, gps: null, wp: null, spawn: null, photo: false, mapOpen: false, x: 2.2, z: 200, h: -Math.PI / 2, vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, steer: 0, gear: 1, rpm: 950, shiftT: 0, thr: 0, nos: 1, nosOn: false, drift: false, wheelA: 0, keys: {}, camMode: 0, camH: -Math.PI / 2, shake: 0, chat: false, ph: null, eng: null, smokeT: 0, areaT: 0, meTag: null, saved: null, acc: 0, lat: 0 };
 // let go of every key (opening chat, the map or photo mode, or the window losing focus)
 function releaseKeys() { for (const k in roam.keys) roam.keys[k] = false; }
+// -1 full left to 1 full right: the arrow keys, or anything between from the touch slider
+const steerInput = (k) => clamp((k.right ? 1 : 0) - (k.left ? 1 : 0) + (k.turn || 0), -1, 1);
 const RKEYS = { ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ' ': 'hb', Shift: 'nos', n: 'nos', N: 'nos' };
 // Tyre model: sideways force against slip angle. It builds fast, peaks near 9 degrees and then lets go a
 // little, which is what makes a slide progressive instead of the car turning as if on rails.
@@ -34,9 +36,9 @@ function stepPlayer(dt) {
   const a = D.xf, b = -D.xr, L = a + b, Iz = m * a * b * HM.iz;
   // steering: less lock at speed; the wheels also follow the direction of travel a little,
   // so a slide is caught by easing off the key rather than by perfect opposite lock
-  const sIn = (k.right ? 1 : 0) - (k.left ? 1 : 0), sMax = HM.lock[0] + HM.lock[1] / (1 + (av / HM.lock[2]) * (av / HM.lock[2]));
+  const sIn = steerInput(k), sMax = HM.lock[0] + HM.lock[1] / (1 + (av / HM.lock[2]) * (av / HM.lock[2]));
   const beta = sp > 5 && vf > 1 ? Math.atan2(vl, vf) : 0;
-  const tgt = clamp(sIn * sMax + clamp(beta, -0.5, 0.5) * (sIn ? HM.follow[0] : HM.follow[1]), -0.58, 0.58);
+  const tgt = clamp(sIn * sMax + clamp(beta, -0.5, 0.5) * (HM.follow[1] + (HM.follow[0] - HM.follow[1]) * Math.abs(sIn)), -0.58, 0.58);
   R.steer += (tgt - R.steer) * Math.min(1, dt * (sIn ? HM.rate[0] : HM.rate[1]));
   // automatic gearbox: shifts up at the redline under power and early when cruising, kicks down when the
   // throttle opens, and drops gears under braking
@@ -204,14 +206,16 @@ function deckUpdate() {
   R.slopeF = 0; R.boost = 0;
   if (R.deck) {
     if (R.deck.jump && lookoutHold(R, bounce)) return;
-    const r = R.deck, pr = projectRoad(r, R.x, R.z), h = r.hAt(pr.s);
+    let r = R.deck, pr = projectRoad(r, R.x, R.z); const half = (q) => (q.wAt ? q.wAt(pr.s) : q.w) / 2 - 1.05, fork = r.fork && FORK.close(R.x, R.z);
+    if (fork && (Math.abs(pr.lat) > half(r) || (r.pass && (pr.s < 0.5 || pr.s > r.len - 0.5)))) { const o = forkSwitch(R, r); if (o) { r = R.deck = o; pr = projectRoad(r, R.x, R.z); } }
+    const h = r.hAt(pr.s);
     if (r.jump && pr.s > MOON.LIP && pr.s < MOON.EDGE) { takeOff(pr.s); return; } // off the end of the broken bridge
     if (pr.d > r.w || h < 0.02) { R.deck = null; R.y = 0; return; }
-    R.y = h;
-    const t = rPoint(r, pr.s), nx = -t.tz, nz = t.tx, lim = (r.wAt ? r.wAt(pr.s) : r.w) / 2 - 1.05;
+    R.y = fork ? FORK.lay(R.x, R.z, h) : h;
+    const t = rPoint(r, pr.s), nx = -t.tz, nz = t.tx, lim = half(r);
     if (Math.abs(pr.lat) > lim) { const sg = Math.sign(pr.lat), push = Math.abs(pr.lat) - lim; R.x -= nx * sg * push; R.z -= nz * sg * push; bounce(-nx * sg, -nz * sg); }
     if (r.jump) R.boost = moonBoost(pr.s);
-    R.slopeF = (r.slopeAt ? r.slopeAt(pr.s) : (r.hAt(pr.s + 1) - r.hAt(pr.s - 1)) / 2) * (fx * t.tx + fz * t.tz);
+    R.slopeF = (r.slopeAt ? r.slopeAt(pr.s) : (r.hAt(pr.s + 1) - r.hAt(pr.s - 1)) / 2) * (fx * t.tx + fz * t.tz); if (fork) { const k = FORK.w(R.x, R.z); R.slopeF += (fx * FORK.slope[0] + fz * FORK.slope[1] - R.slopeF) * k; }
     return;
   }
   R.y = 0;
@@ -247,7 +251,7 @@ function resetToRoad() {
   if (roam.air || roam.sunk > 0) { placeOnMoon(roam.air ? roam.air.side : roam.sunkSide); return; }
   if (roam.deck && roam.deck.jump) { const s = projectRoad(MOON.road, roam.x, roam.z).s; if (s < MOON.DECK + 5) { placeOnMoon(s < MOON.EDGE ? 1 : -1); return; } }
   let best = null, bd = Infinity;
-  for (const e of world.edges) for (let s = e.lo + 6; s < e.hi - 6; s += 10) { const p = rPoint(e.road, s), d = Math.hypot(p.x - roam.x, p.z - roam.z) + (e.road.hAt ? Math.abs(e.road.hAt(s) - (e.road.jump ? roam.y : 0)) * 3 : 0); if (d < bd) { bd = d; best = { e, s }; } }
+  for (const e of world.edges) for (let s = e.lo + 6; s < e.hi - 6; s += 10) { const p = rPoint(e.road, s), d = Math.hypot(p.x - roam.x, p.z - roam.z) + (e.road.hAt ? Math.abs(e.road.hAt(s) - (e.road.quiet ? roam.y : 0)) * 3 : 0); if (d < bd) { bd = d; best = { e, s }; } }
   if (!best) return;
   const p = lanePose(best.e, 1, laneOff(best.e.type, 0), best.s);
   Object.assign(roam, { x: p.x, z: p.z, h: Math.atan2(p.tz, p.tx), vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, gear: 1, steer: 0 });
@@ -255,6 +259,7 @@ function resetToRoad() {
   roam.camH = roam.h;
 }
 function areaName(x, z) {
+  if (roam.deck && roam.deck.pass) { const s = PASS.near(x, z)[1].s, P = PASS; return s > P.TUN[0] && s < P.TUN[1] ? 'PASS TUNNEL' : s > P.BOWL[0] && s < P.BOWL[1] ? 'WATERFALL GALLERY' : s > P.VIA[0] && s < P.VIA[1] ? 'LAKE VIADUCT' : s > 3560 ? 'WEST SHORE ROAD' : 'MOUNTAIN PASS'; }
   if (z > 652 && z < 1085 && x > 40 && MOON.near(x, z, 6)) return 'MOON GATE';
   if (roam.deck && roam.deck.jump && inLookout(x, z)) return 'HILLTOP LOOKOUT';
   if (z > 1290 || (roam.deck && roam.deck.jump)) return 'LANTERN HILL';

@@ -147,7 +147,7 @@ function buildWorld() {
     props.push(p); addShape(sh);
   };
   const palm = (x, z, y = 0) => { if (y < 0.3 && nearSky(x, z, x, z, 13)) return; const ry = rnd() * 6.28, sc = 0.85 + rnd() * 0.35, lc = [C_LEAF[0] * (0.8 + rnd() * 0.4), C_LEAF[1], C_LEAF[2]]; if (MOON.near(x, z, 4)) return; knockable(x, z, y, 0.35, () => { place(PG.trunk, x, z, ry, sc, C_TRUNK, y); place(PG.leaves, x, z, ry, sc, lc, y); }); };
-  const tree = (x, z, y = 0) => { if (y < 0.3 && nearSky(x, z, x, z, 13)) return; const ry = rnd() * 6.28, sc = 0.8 + rnd() * 0.5, cc = [0.07 + rnd() * 0.05, 0.17 + rnd() * 0.1, 0.07]; knockable(x, z, y, 0.4, () => { place(TG.trunk, x, z, ry, sc, C_TRUNK, y); place(TG.crown, x, z, ry, sc, cc, y); }); };
+  const tree = (x, z, y = 0) => { if (y < 0.3 && nearSky(x, z, x, z, 13)) return; const ry = rnd() * 6.28, sc = 0.8 + rnd() * 0.5, cc = [0.07 + rnd() * 0.05, 0.17 + rnd() * 0.1, 0.07]; if (x < -880 && z > 300 && PASS.near(x, z)[0] < 12) return; knockable(x, z, y, 0.4, () => { place(TG.trunk, x, z, ry, sc, C_TRUNK, y); place(TG.crown, x, z, ry, sc, cc, y); }); };
   const lamp = (x, z, nx, nz, H, reach, y0 = 0) => {
     if (y0 < 0.3 && (nearSky(x, z, x, z, 13) || MOON.near(x, z, 1))) return;
     // pole on the sidewalk (or the deck rail), arm reaching over the road, a glowing head, a pool of light below
@@ -875,8 +875,8 @@ function buildWorld() {
   land.rotation.x = -Math.PI / 2; land.position.set(0, 0, 705 - 1350); group.add(land);
   const beach = new THREE.Mesh(new THREE.PlaneGeometry(2000, 55), new THREE.MeshStandardMaterial({ color: '#4a3b36', roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
   beach.rotation.x = -Math.PI / 2; beach.position.set(0, 0.02, 677.5); group.add(beach);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 1800), new THREE.MeshStandardMaterial({ color: '#081428', roughness: 0.06, metalness: 0.65, envMapIntensity: 1.05 }));
-  sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.35, 705 + 900); group.add(sea);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(5000, 2600), new THREE.MeshStandardMaterial({ color: '#081428', roughness: 0.06, metalness: 0.65, envMapIntensity: 1.05 }));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.35, 705 + 1300); group.add(sea);
   { // the island's grass and its sand rim, each in four strips around the marina's water
     const grass = new THREE.MeshStandardMaterial({ color: '#111a13', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }), [mx0, mz0, mx1, mz1] = MARINA;
     const strip = (x0, z0, x1, z1, y, m) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), m); q.rotation.x = -Math.PI / 2; q.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); group.add(q); };
@@ -909,7 +909,7 @@ function buildWorld() {
   const bm = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe2a0').multiplyScalar(0.22), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   for (const r of [0, Math.PI]) { const m = new THREE.Mesh(bg, bm); m.rotation.y = r; beamPivot.add(m); }
   // sky, moon and hills ride with the camera
-  const far = new THREE.Group(); group.add(far); let cloudMat = null;
+  const far = new THREE.Group(); group.add(far); let cloudMat = null, skyParts = null;
   const skyT = skyTexture([[0, '#16234f'], [0.22, '#2f4686'], [0.36, '#6f6aa6'], [0.44, '#c98a92'], [0.485, '#ffb37a'], [0.5, '#ffd09a'], [0.507, '#8a7078'], [1, '#4a4048']]);
   const SUN = new THREE.Vector3(-0.78, 0.2, 0.42).normalize();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(820, 32, 16), new THREE.MeshBasicMaterial({ map: skyT, side: THREE.BackSide, fog: false, depthWrite: false }));
@@ -948,7 +948,7 @@ function buildWorld() {
     for (let n = 0; n < 1600; n++) { const a = rnd() * Math.PI * 2, e = 0.12 + Math.pow(rnd(), 0.7) * 1.4, r = 790; sp.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#dfe6ff', size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.12, depthWrite: false }));
-    stars.frustumCulled = false; stars.renderOrder = -1; far.add(stars);
+    stars.frustumCulled = false; stars.renderOrder = -1; far.add(stars); skyParts = [moon, halo, stars];
     // low-poly clouds catching the moonlight
     const cl = [];
     for (let k = 0; k < 11; k++) {
@@ -968,8 +968,8 @@ function buildWorld() {
   const env = pmrem.fromScene(es, 0.03).texture;
   mark();
 
-  Object.assign(world, { built: true, roads, nodes, edges, group, far, env, cmeshes, hash, HC, mm, props, fog: new THREE.Fog('#c79c96', 70, 620), bg: new THREE.Color('#c79c96'), roadMat, cityMat, sigHeads, sigMesh, beamPivot, seaMat: sea.material, cloudMat });
-  joinMoonRoad();
+  Object.assign(world, { built: true, roads, nodes, edges, group, far, env, cmeshes, hash, HC, mm, props, fog: new THREE.Fog('#c79c96', 70, 620), bg: new THREE.Color('#c79c96'), roadMat, cityMat, sigHeads, sigMesh, beamPivot, seaMat: sea.material, cloudMat, skyParts });
+  joinMoonRoad(); joinPass();
   drawWorldMap(); mark();
   world.timings = TT.slice(1).map((t, i) => Math.round(t - TT[i]));
 }

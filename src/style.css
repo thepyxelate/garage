@@ -223,7 +223,12 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .ro-pad .padbtn.held { filter: brightness(1.35); transform: skewX(-10deg) scale(0.95); }
 .ro-pad .padbtn.gas { width: 96px; height: 96px; }
 .ro-pad .padbtn.sm { min-width: 54px; width: auto; padding: 0 10px; height: 46px; font-size: 13px; }
-.ro-pad-steer { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: 58px; display: flex; gap: 12px; }
+/* the steering slider: the car turns as far as the knob is from the middle; let go and it springs back */
+.ro-pad-steer { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: 58px; width: clamp(150px, 34vw, 250px); height: 76px; border-radius: 38px; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; background: linear-gradient(90deg, transparent 49.6%, rgba(255, 255, 255, 0.35) 49.6% 50.4%, transparent 50.4%), var(--glass); box-shadow: inset 0 0 0 1px var(--line); }
+.ro-pad-steer::before, .ro-pad-steer::after { content: "◀"; position: absolute; top: 0; left: 14px; line-height: 76px; font-size: 14px; color: var(--muted); }
+.ro-pad-steer::after { content: "▶"; left: auto; right: 14px; }
+.ro-pad-steer i { position: absolute; left: 50%; top: 6px; width: 64px; height: 64px; margin-left: -32px; border-radius: 50%; background: var(--accent); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), inset 0 0 0 3px rgba(255, 255, 255, 0.28); transition: transform 0.14s ease-out; z-index: 1; }
+.ro-pad-steer.held i { transition: none; filter: brightness(1.15); }
 .ro-pad-pedals { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: 58px; display: grid; gap: 10px; justify-items: end; }
 .ro-pad-row { display: flex; gap: 10px; align-items: end; }
 .ro-pad-acts { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 112px; display: flex; gap: 8px; }
@@ -250,7 +255,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .tag.mk .nm { border-bottom: 2px solid; background: rgba(8, 8, 16, 0.72); }
 .tag .mk-type { font: italic 700 10px var(--display); letter-spacing: 0.2em; text-transform: uppercase; text-shadow: 0 1px 4px #000; }
 .bigmap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(4, 4, 10, 0.88); pointer-events: auto; z-index: 3; }
-.bigmap canvas { height: min(86vh, 1215px); width: auto; max-width: 94vw; cursor: crosshair; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12); }
+.bigmap canvas { height: min(86vh, 1315px); width: auto; max-width: 94vw; cursor: crosshair; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12); }
 .bigmap p { margin: 0; color: var(--muted); font-size: 13px; }
 .photo-bar { display: none; position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); align-items: center; gap: 12px; padding: 8px 14px; background: var(--glass-hi); font: italic 700 12px var(--display); letter-spacing: 0.12em; pointer-events: auto; }
 .app.photo .roam > :not(.photo-bar) { display: none; }

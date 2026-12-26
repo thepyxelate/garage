@@ -27,8 +27,8 @@ function skywayPts() {
 const skyH = (s, L) => 15 * smooth01(s / 160) * smooth01((L - s) / 160) + 2.2 * Math.sin(clamp((s - 160) / (L - 320), 0, 1) * Math.PI * 3) * smooth01((s - 120) / 200) * smooth01((L - s - 120) / 200);
 // nearest point on a road: arc length, signed offset to the right of the road's direction, distance
 function projectRoad(r, x, z) {
-  let best = Infinity, bs = 0, bl = 0;
-  for (let i = 1; i < r.pts.length; i++) {
+  let best = Infinity, bs = 0, bl = 0; const [i0, i1] = r.range ? r.range(x, z) : [1, r.pts.length - 1];
+  for (let i = i0; i <= i1; i++) {
     const a = r.pts[i - 1], b = r.pts[i], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz; if (!L2) continue;
     const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / L2, 0, 1), px = a[0] + dx * t, pz = a[1] + dz * t, d2 = (x - px) ** 2 + (z - pz) ** 2;
     if (d2 < best) { best = d2; const L = Math.sqrt(L2); bs = r.cum[i - 1] + t * L; bl = ((x - px) * -dz + (z - pz) * dx) / L; }
@@ -53,12 +53,26 @@ const clrAt = (n, r) => { let c = 0; for (const o of n.roads) if (o !== r) c = M
 // everything bigger, and anything that glows (a far lamp is still a visible dot), stays in the base mesh.
 // A tier is drawn only while its objects would cover more than a few pixels (see lodUpdate).
 const TIER = [2.2, 6];
+// The data goes straight into typed arrays that double when full (plain arrays took three times the memory and most of the
+// build time). Normals and colours are stored small: 8 bit normals, 16 bit colours, 36 bytes a vertex in all.
+class GeoIndex {
+  constructor() { this.a = new Uint32Array(96); this.length = 0; }
+  push(...v) { if (this.length + v.length > this.a.length) { const a = new Uint32Array(this.a.length * 2); a.set(this.a); this.a = a; } for (const x of v) this.a[this.length++] = x; }
+}
+const unit16 = (x) => (x <= 0 ? 0 : x >= 1 ? 65535 : x * 65535 + 0.5), unit8 = (x) => (x <= 0 ? 0 : x >= 1 ? 255 : x * 255 + 0.5);
 class GeoBuf {
-  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.w = []; this.i = []; this.v = 0; this.tiers = null; }
+  constructor() { this.cap = 0; this.p = this.n = this.c = this.u = this.w = null; this.i = new GeoIndex(); this.v = 0; this.tiers = null; }
+  grow() {
+    const cap = (this.cap = Math.max(64, this.cap * 2)), g = (old, T, k) => { const a = new T(cap * k); if (old) a.set(old); return a; };
+    this.p = g(this.p, Float32Array, 3); this.n = g(this.n, Int8Array, 4); this.c = g(this.c, Uint16Array, 4); this.u = g(this.u, Float32Array, 2); this.w = g(this.w, Uint8Array, 4);
+  }
   bin(size, win) { return !this.tiers || win[3] >= 0.99 ? null : size < TIER[0] ? this.tiers[0] : size < TIER[1] ? this.tiers[1] : null; }
   vert(x, y, z, nx, ny, nz, col, u, v, win) {
-    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(col[0], col[1], col[2]); this.u.push(u, v);
-    this.w.push(win[0], win[1], win[2], win[3]); return this.v++;
+    const k = this.v; if (k === this.cap) this.grow();
+    const a = k * 3, b = k * 4, d = k * 2, { p, n, c, w } = this;
+    p[a] = x; p[a + 1] = y; p[a + 2] = z; n[b] = Math.round(nx * 127); n[b + 1] = Math.round(ny * 127); n[b + 2] = Math.round(nz * 127);
+    c[b] = unit16(col[0]); c[b + 1] = unit16(col[1]); c[b + 2] = unit16(col[2]); this.u[d] = u; this.u[d + 1] = v;
+    c[b + 3] = 65535; w[b] = unit8(win[0]); w[b + 1] = unit8(win[1]); w[b + 2] = unit8(win[2]); w[b + 3] = unit8(win[3]); return this.v++;
   }
   // a..d are corners [x, y, z]; the winding is fixed to face `nrm`
   quad(a, b, c, d, col, uv, win, nrm) {
@@ -101,16 +115,14 @@ class GeoBuf {
     for (let i = 0; i < 4; i++) { const a = k[i], b = k[(i + 1) % 4], mx = (a[0] + b[0]) / 2 - cx, mz = (a[1] + b[1]) / 2 - cz; this.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], col, Z, win, [mx, 0, mz]); }
     this.quad([k[0][0], y1, k[0][1]], [k[1][0], y1, k[1][1]], [k[2][0], y1, k[2][1]], [k[3][0], y1, k[3][1]], col, Z, win, [0, 1, 0]);
   }
+  // the finished mesh. The buffer is empty afterwards: trees and lamps keep a link to their chunk, and must not keep its data
   mesh(mat, withColor = true) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
-    if (withColor) {
-      g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-      g.setAttribute('win', new THREE.BufferAttribute(Uint8Array.from(this.w, (x) => Math.round(clamp(x, 0, 1) * 255)), 4, true));
-    }
-    g.setIndex(new THREE.BufferAttribute(this.v > 65535 ? Uint32Array.from(this.i) : Uint16Array.from(this.i), 1));
+    const g = new THREE.BufferGeometry(), N = this.v, set = (name, a, k, norm) => g.setAttribute(name, new THREE.BufferAttribute(a.slice(0, N * k), k, norm));
+    if (!N) this.grow();
+    set('position', this.p, 3, false); set('normal', this.n, 4, true); set('uv', this.u, 2, false);
+    if (withColor) { set('color', this.c, 4, true); set('win', this.w, 4, true); }
+    const id = this.i.a.subarray(0, this.i.length); g.setIndex(new THREE.BufferAttribute(N > 65535 ? id.slice() : Uint16Array.from(id), 1));
+    this.p = this.n = this.c = this.u = this.w = null; this.cap = 0; this.i = new GeoIndex();
     g.computeBoundingSphere();
     return new THREE.Mesh(g, mat);
   }

@@ -114,9 +114,9 @@ function setMap(on) {
   if (on) drawBigMap();
 }
 function drawBigMap() {
-  const cv = $('bigmapC'), g = cv.getContext('2d'), W = cv.width, H = cv.height, sc = W / 2000;
+  const cv = $('bigmapC'), g = cv.getContext('2d'), W = cv.width, H = cv.height, sc = W / MAP.w;
   g.drawImage(world.map, 0, 0, W, H);
-  const P = (x, z) => [(x + 1000) * sc, (z + 1000) * sc];
+  const P = (x, z) => [(x - MAP.x) * sc, (z - MAP.z) * sc];
   const gr = roam.gpsR ? [[roam.x, roam.z, 0], ...roam.gpsR.pts.slice(roam.gpsR.idx)] : roam.gps;
   if (gr) { g.strokeStyle = '#ff5fa8'; g.lineWidth = 4; g.beginPath(); gr.forEach(([x, z], i) => { const [a, b] = P(x, z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke(); }
   g.font = '600 13px "Inter", sans-serif'; g.textBaseline = 'middle';
@@ -130,8 +130,8 @@ function drawBigMap() {
   g.fillStyle = '#ffffff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
 }
 $('bigmapC').addEventListener('click', (e) => {
-  const cv = $('bigmapC'), r = cv.getBoundingClientRect(), sc = cv.width / 2000;
-  const x = (e.clientX - r.left) * cv.width / r.width / sc - 1000, z = (e.clientY - r.top) * cv.height / r.height / sc - 1000;
+  const cv = $('bigmapC'), r = cv.getBoundingClientRect(), sc = cv.width / MAP.w;
+  const x = (e.clientX - r.left) * cv.width / r.width / sc + MAP.x, z = (e.clientY - r.top) * cv.height / r.height / sc + MAP.z;
   setWaypoint(x, z); drawBigMap();
 });
 $('mapClose').onclick = () => setMap(false);

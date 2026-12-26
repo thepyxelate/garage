@@ -1,11 +1,12 @@
 /* ---- minimap image, drawn once ---- */
-const WORLD_H = 2700; // the map runs from z = -1000 to the back of Lantern Hill
+const MAP = { x: -1720, z: -1000, w: 2720, h: 3650 }; // what the map shows, in metres: the city, Lantern Hill and the mountain pass west of it
 function drawWorldMap() {
-  const N = 1024, s = N / 2000, H = Math.round(WORLD_H * s), c = mkCanvas(N, H), g = c.getContext('2d');
-  const P = (x, z) => [(x + 1000) * s, (z + 1000) * s];
+  const s = 0.512, N = Math.round(MAP.w * s), H = Math.round(MAP.h * s), c = mkCanvas(N, H), g = c.getContext('2d');
+  const P = (x, z) => [(x - MAP.x) * s, (z - MAP.z) * s];
   g.fillStyle = '#0d0f17'; g.fillRect(0, 0, N, H);
-  g.fillStyle = '#0c2440'; g.fillRect(0, (705 + 1000) * s, N, H);
-  g.fillStyle = '#3a2f2c'; g.fillRect(0, (650 + 1000) * s, N, 55 * s);
+  g.fillStyle = '#0c2440'; g.fillRect(0, (705 - MAP.z) * s, N, H);
+  g.fillStyle = '#3a2f2c'; g.fillRect((-1000 - MAP.x) * s, (650 - MAP.z) * s, 2000 * s, 55 * s);
+  mapRange(g, P, s);
   for (const it of world.mm) if (it.k !== 'road' && it.k !== 'deck') {
     g.fillStyle = ({ park: '#123020', bld: '#262a3a', isle: '#16261a', hill: '#3b3350', basin: '#2b6f94', tunnel: '#1b3322' })[it.k] || '#171a24';
     const [x0, z0] = P(it.x0, it.z0); g.fillRect(x0, z0, (it.x1 - it.x0) * s, (it.z1 - it.z0) * s);
@@ -20,6 +21,13 @@ function drawWorldMap() {
     g.lineWidth = it.w * s * 1.1; path(); g.stroke();
   }
   world.map = c; world.mapS = s; world.mapH = H;
+}
+
+// the range west of the hill, shaded by height from the same ground the pass is built on
+function mapRange(g, P, s) {
+  const st = 14, [x0, z0, x1, z1] = PASS_BOX, w = st * s + 0.6;
+  for (let z = z0; z < z1; z += st) for (let x = x0; x < x1; x += st) { const y = passGround(x, z); if (y < 0) continue; const e = clamp((y - passGround(x + st, z)) / st, -0.5, 0.5), k = 0.75 + Math.min(1, y / 190) * 0.7 + e * 0.5; g.fillStyle = `rgb(${40 * k | 0},${46 * k | 0},${58 * k | 0})`; const [a, b] = P(x, z); g.fillRect(a, b, w, w); }
+  const [a, b] = P(passLake.x, passLake.z); g.fillStyle = '#2b6f94'; g.beginPath(); g.ellipse(a, b, 122 * s, 98 * s, 0, 0, 7); g.fill();
 }
 
 /* ---- traffic cars: three extruded body styles, instanced ---- */
