@@ -255,6 +255,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .photo-bar { display: none; position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); align-items: center; gap: 12px; padding: 8px 14px; background: var(--glass-hi); font: italic 700 12px var(--display); letter-spacing: 0.12em; pointer-events: auto; }
 .app.photo .roam > :not(.photo-bar) { display: none; }
 .app.photo .photo-bar { display: flex; }
+/* resting at the lookout: the HUD steps back, views change through a short dip to black */
+.roam.rested > * { transition: opacity .5s; }
+.roam.resting > :not(.ro-fade, .ro-rest, .ro-pops, .ro-pad, .chat, .bigmap, .photo-bar) { opacity: 0; }
+.ro-fade { position: absolute; inset: 0; background: #07050d; opacity: 0; pointer-events: none; }
+.roam.rested > .ro-fade { transition: none; }
+.ro-rest { position: absolute; left: 0; right: 0; bottom: 64px; margin: 0; text-align: center; font: italic 700 14px var(--display); letter-spacing: .04em; color: #fff; text-shadow: 0 1px 8px #000; opacity: 0; pointer-events: none; }
+.ro-rest.on { opacity: 1; }
 .app.photo #c { cursor: grab; }
 @media (max-width: 860px) { #minimap { width: 140px; height: 140px; } .ro-speed b { font-size: 40px; } .chat { width: calc(100% - 40px); bottom: 150px; } }
 @media (prefers-reduced-motion: reduce) { .item, .card, .bar i b { transition: none; } .cards { scroll-behavior: auto; } }

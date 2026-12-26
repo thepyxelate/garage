@@ -78,7 +78,7 @@ function audioStart(testCtx) {
     const sqn = noise(); sqn.connect(sq1); sqn.connect(sq2); sq1.connect(sqG); sq2.connect(sq2g); sq2g.connect(sqG); sqG.connect(fx);
     const whine = OSC('triangle', 400), whineG = GN(0); whine.connect(whineG); whineG.connect(out);
     const addCore = (sm) => { if (!audio || audio.ctx !== ctx || audio.lOn.loops.length) return; const t0 = ctx.currentTime + 0.03; audio.lOn = layer(sm.on, t0); audio.lOff = layer(sm.off, t0); };
-    audio = { ctx, out, fx, nb, V, lOn, lOff, addCore, g, so1, so2, slp, synG, hs, hsBase: exHigh - (cfg.turbo !== 'none' ? 2 : 0), lopeO, lopeD, firing, rbp, rg, ibp, ig, wh, whg, thf, thg, hg, windF, windG, roadG, sq1, sq2, sqG, whine, whineG, spool: 0, lim: 0, popT: 0, duckT: 0, flut: null, jit: 0, sq: 0, prevVol: 0 };
+    audio = { ctx, out, comp, fx, nb, V, lOn, lOff, addCore, g, so1, so2, slp, synG, hs, hsBase: exHigh - (cfg.turbo !== 'none' ? 2 : 0), lopeO, lopeD, firing, rbp, rg, ibp, ig, wh, whg, thf, thg, hg, windF, windG, roadG, sq1, sq2, sqG, whine, whineG, spool: 0, lim: 0, popT: 0, duckT: 0, flut: null, jit: 0, sq: 0, prevVol: 0 };
   } catch (e) { audio = null; }
 }
 // c: { ph, rpm, thr, shiftT, launched, blown, nosT } plus optional v (m/s) and slide (0..1, tyres letting go)

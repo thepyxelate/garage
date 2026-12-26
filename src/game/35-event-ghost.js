@@ -40,7 +40,7 @@ function evGhostFrame() {
   const k = f - i, a = i * 4, b = a + 4, d = g.d;
   let dh = d[b + 3] - d[a + 3]; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
   const x = d[a] + (d[b] - d[a]) * k, z = d[a + 1] + (d[b + 1] - d[a + 1]) * k;
-  evGhost.rig.position.set(x, d[a + 2] + (d[b + 2] - d[a + 2]) * k, z); evGhost.rig.rotation.y = -(d[a + 3] + dh * k);
+  evGhost.rig.position.set(x, d[a + 2] + (d[b + 2] - d[a + 2]) * k + ROAD_Y, z); evGhost.rig.rotation.y = -(d[a + 3] + dh * k);
   // fade out when it overlaps the player, so it never hides your own car
   evGhost.rig.visible = Math.hypot(x - R.x, z - R.z) > 2.5;
 }

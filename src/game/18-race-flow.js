@@ -1,5 +1,5 @@
 /* ---- race flow ---- */
-const race = { active: false, phase: 'idle', t: 0, me: null, ai: null, prof: null, ghost: null, opp: '', gasKey: false, gasPad: false, launchQ: '', prevLoc: 'garage', endT: 0, smokeT: 0, lanes: LANES2, cars: [], rec: [], recT: 0, slow: 0, kick: 0, camZ: 0, stageT: 0, treeDelay: 1, greenT: 0, aiLaunchAt: 0, track: 'strip', gripMul: 1, mode: 'quick', ladderIdx: -1 };
+const race = { active: false, phase: 'idle', t: 0, me: null, ai: null, prof: null, ghost: null, opp: '', gasKey: false, gasPad: false, launchQ: '', prevLoc: 'garage', endT: 0, smokeT: 0, lanes: LANES2, cars: [], rec: [], recT: 0, slow: 0, kick: 0, camZ: 0, stageT: 0, treeDelay: 1, greenT: 0, aiLaunchAt: 0, track: 'strip', gripMul: 1, squat: 0, squat2: 0, mode: 'quick', ladderIdx: -1 };
 function startRace() {
   if (raceMode === 'challenge' && !challenge) { say('Paste a challenge code and press Load first.', true); return; }
   if (raceMode !== 'mp') race.mpOpp = null;
@@ -54,7 +54,7 @@ function startRace() {
   invalidate();
 }
 function stageCars() {
-  race.phase = 'stage'; race.stageT = race.t; race.treeDelay = 0.7 + Math.random() * 0.9;
+  race.squat = race.squat2 = 0; race.phase = 'stage'; race.stageT = race.t; race.treeDelay = 0.7 + Math.random() * 0.9;
   const o = race.mode === 'mp' ? race.mpOpp : null;
   if (o) { // online: the tree waits until both cars are staged, then the host picks the delay for both
     race.treeDelay = 1e9; o.meStaged = true; mpSend(o.id, { k: 'stg', n: o.n });
@@ -69,7 +69,7 @@ function exitRace() {
   if (rivalRig) rivalRig.visible = false; if (ghostRig) ghostRig.visible = false; rivalBlob.visible = false; showTraffic(false);
   smoke.forEach((s) => { s.visible = false; }); flames.forEach((f) => { f.visible = false; });
   for (const e of Object.values(ENVS)) { if (e.far) e.far.rotation.y = 0; if (e.sunBase) { e.sun.position.copy(e.sunBase); e.sun.target.position.set(0, 0, 0); e.sun.target.updateMatrixWorld(); } }
-  carRig.position.set(0, 0, 0); carRig.rotation.set(0, 0, 0);
+  carRig.position.set(0, 0, 0); carRig.rotation.set(0, 0, 0); poseBody(carRig, 0);
   carRig.userData.wheels.forEach((w) => { w.rotation.z = 0; });
   placeCarFx(0, 0);
   setLocation(race.prevLoc);
@@ -248,10 +248,10 @@ function raceFrame(dtRaw) {
   }
   // place cars
   carRig.position.set(me.x - noseOf(carRig), 0, me.z);
-  carRig.rotation.z += (Math.max(-0.01, Math.min(0.028, me.a / G * 0.03)) - carRig.rotation.z) * Math.min(1, dt * 2.5);
+  race.squat += (Math.max(-0.01, Math.min(0.028, me.a / G * 0.03)) - race.squat) * Math.min(1, dt * 2.5); poseBody(carRig, race.squat);
   carRig.userData.wheels.forEach((w) => { w.rotation.z = -w.userData.side * me.wheelA; });
   if (ai) {
-    rivalRig.position.set(ai.x - noseOf(rivalRig), 0, ai.z); rivalRig.rotation.z += (Math.max(-0.01, Math.min(0.028, ai.a / G * 0.03)) - rivalRig.rotation.z) * Math.min(1, dt * 2.5);
+    rivalRig.position.set(ai.x - noseOf(rivalRig), 0, ai.z); race.squat2 += (Math.max(-0.01, Math.min(0.028, ai.a / G * 0.03)) - race.squat2) * Math.min(1, dt * 2.5); poseBody(rivalRig, race.squat2);
     rivalRig.userData.wheels.forEach((w) => { w.rotation.z = -w.userData.side * ai.wheelA; });
     rivalBlob.position.set(rivalRig.position.x, 0.006, ai.z);
   }

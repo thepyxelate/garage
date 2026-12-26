@@ -203,6 +203,7 @@ function deckUpdate() {
   };
   R.slopeF = 0; R.boost = 0;
   if (R.deck) {
+    if (R.deck.jump && lookoutHold(R, bounce)) return;
     const r = R.deck, pr = projectRoad(r, R.x, R.z), h = r.hAt(pr.s);
     if (r.jump && pr.s > MOON.LIP && pr.s < MOON.EDGE) { takeOff(pr.s); return; } // off the end of the broken bridge
     if (pr.d > r.w || h < 0.02) { R.deck = null; R.y = 0; return; }
@@ -255,6 +256,7 @@ function resetToRoad() {
 }
 function areaName(x, z) {
   if (z > 652 && z < 1085 && x > 40 && MOON.near(x, z, 6)) return 'MOON GATE';
+  if (roam.deck && roam.deck.jump && inLookout(x, z)) return 'HILLTOP LOOKOUT';
   if (z > 1290 || (roam.deck && roam.deck.jump)) return 'LANTERN HILL';
   if (z > 1070) return 'NEON ISLAND';
   if (Math.abs(x + 200) < 12 && z > 650) return 'HARBOR BRIDGE';

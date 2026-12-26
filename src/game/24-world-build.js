@@ -57,6 +57,8 @@ function buildWorld() {
   };
   const rect = (x0, z0, x1, z1) => addShape({ t: 0, x0, z0, x1, z1 });
   const circ = (x, z, r) => addShape({ t: 1, x, z, r });
+  // is anything solid within hw x hd metres of (x, z)?
+  const taken = (x, z, hw, hd) => (hash.get(Math.floor(x / HC) * 4096 + Math.floor(z / HC)) || []).some((s) => (s.t ? Math.abs(s.x - x) < hw + s.r && Math.abs(s.z - z) < hd + s.r : s.x0 < x + hw && s.x1 > x - hw && s.z0 < z + hd && s.z1 > z - hd));
   const W0 = [0, 0, 0, 0], Z4 = [[0, 0], [0, 0], [0, 0], [0, 0]];
   const NEON = ['#ff3da8', '#2ee6d6', '#ffb547', '#9b5cff', '#3bff8a', '#ff5a3d', '#5fb8ff'].map(lin);
   const glowW = (c, a = 1) => [c[0], c[1], c[2], a];
@@ -85,9 +87,10 @@ function buildWorld() {
     const sA = e.lo + (e.xA ? 4 : 0), sB = e.hi - (e.xB ? 4 : 0);
     const strip = (a, b, rw, u0) => {
       // sample at polyline corners and at least every 40 m so pieces land in the right chunk
-      const ss = [a];
+      // (closer where a ramp bends, or the flat pieces would stand above the curve the wheels follow)
+      const ss = [a], bend = (s) => Math.abs(r.hAt(s) - 2 * r.hAt(s + 4) + r.hAt(s + 8)) > 0.02;
       for (let s = a; s < b - 0.01;) {
-        let nx = Math.min(b, s + (r.hAt ? 8 : 40));
+        let nx = Math.min(b, s + (!r.hAt ? 40 : bend(s) ? 3 : 8));
         for (let k = 0; k < r.cum.length; k++) for (const off of r.closed ? [0, r.len] : [0]) { const c = r.cum[k] + off; if (c > s + 0.05 && c < nx) nx = c; }
         ss.push(nx); s = nx;
       }
@@ -840,7 +843,7 @@ function buildWorld() {
   }
 
   buildMoonGate({ chunkOf, mm, group });
-  buildHill({ chunkOf, rect, mm, group });
+  buildHill({ chunkOf, rect, taken, mm, group });
 
   // --- collision: buildings are in; add the sea (with the pier and the island cut out) and the edge of the world ---
   rect(-1030, 705, -470, 1330); rect(-470, 705, 70, 1075); rect(-470, 1300, 70, 1330); rect(70, 705, 460, 1330); rect(460, 785, 800, 1330); rect(800, 705, 1030, 1330);

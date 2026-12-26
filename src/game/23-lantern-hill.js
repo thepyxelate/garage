@@ -81,7 +81,7 @@ function girihTexture() {
 /* Called once from buildWorld. Walls, roofs, lit windows and everything that glows go into the city's chunks and are
    always drawn; trims, shutters, balconies, awnings and plants go into 70 m detail cells that are only drawn close by
    (hillFrame). A house therefore never changes its lights or outline as you come near, it only gains detail. */
-function buildHill({ chunkOf, rect, mm, group }) {
+function buildHill({ chunkOf, rect, taken, mm, group }) {
   const { RD, near, base, ground, W, VIA } = HILL, SH = hillShapes(), { unit, cyl, disc, cone, tree, blob, gem, hull } = SH;
   const W0 = [0, 0, 0, 0], Z4 = [[0, 0], [0, 0], [0, 0], [0, 0]], Y = new THREE.Vector3(0, 1, 0);
   let sd = 77; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, pk = (a) => a[Math.floor(R() * a.length)];
@@ -93,8 +93,10 @@ function buildHill({ chunkOf, rect, mm, group }) {
 
   // --- where geometry goes ---
   const cells = new Map(), CELL = 70, tiers = [];
-  let fine = false; // true while writing close-up detail
+  let fine = false, own = null; // fine: true while writing close-up detail; own: a buffer that takes everything (the moving boats)
+  const into = (b, f) => { own = b; f(); own = null; };
   const buf = (x, z) => {
+    if (own) return own;
     if (fine) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = i * 1000 + j; if (!cells.has(k)) cells.set(k, { b: new GeoBuf(), x: (i + 0.5) * CELL, z: (j + 0.5) * CELL }); return cells.get(k).b; }
     const c = chunkOf(x, z).city; if (c.tiers) { tiers.push([c, c.tiers]); c.tiers = null; } return c; // the size tiers would drop roofs and lamps too early here
   };
@@ -116,6 +118,7 @@ function buildHill({ chunkOf, rect, mm, group }) {
     const q = (p, l, y) => { const [x, z] = off(p, l); return [x, p.y + y, z]; };
     chunkOf(a.x, a.z).road.quad(q(a, -H, 0.07), q(b, -G, 0.07), q(b, G, 0.07), q(a, H, 0.07), W0, [[a.s / 16, V0], [b.s / 16, V0], [b.s / 16, V1], [a.s / 16, V1]], W0, [0, 1, 0]);
     if (b.s < railEnd) for (const e of [-1, 1]) {
+      if (e > 0 && a.s > HILL.CREST && Math.abs(a.x - LOOK.x) < 11) continue; // the way on to the lookout
       const n = [-Math.sin(a.h) * e, 0, Math.cos(a.h) * e], o = H * e, o2 = G * e, t = 0.35 * e, dn = via ? -1.2 : -1;
       quad(q(a, o + t, dn), q(b, o2 + t, dn), q(b, o2 + t, 0.85), q(a, o + t, 0.85), RAIL, W0, n);
       quad(q(a, o, 0), q(b, o2, 0), q(b, o2, 0.85), q(a, o, 0.85), RAIL, W0, [-n[0], 0, -n[2]]);
@@ -135,7 +138,7 @@ function buildHill({ chunkOf, rect, mm, group }) {
       glows.push([px, a.y + 0.2, pz, 11, 11, '#ffb56a', 0.34, up * Math.cos(a.h), up * Math.sin(a.h)]);
     }
     if (hair && i % 6 === 0) { const [cx, cz] = off(a, -(H + 0.6) * Math.sign(a.k)); put(unit, cx, a.y + 1.5, cz, -a.h, 1.6, 0.8, 0.12, WHITE, g(WHITE, 0.55)); put(unit, cx, a.y + 1.5, cz, -a.h, 0.5, 0.82, 0.16, RED, g(RED, 0.9)); }
-    if (i > HILL.CREST + 6 && i < HILL.FOOT - 60 && (i - HILL.CREST - 6) % 16 === 0 && !a.k) { // strings of bulbs over the straights
+    if (i > HILL.CREST + 6 && i < HILL.FOOT - 60 && (i - HILL.CREST - 6) % 16 === 0 && !a.k && a.s > 520) { // strings of bulbs over the straights
       const p = off(a, -7), q = off(a, 7); for (const [x, z] of [p, q]) put(unit, x, a.y + 3.4, z, 0, 0.12, 6.8, 0.12, POLE);
       for (let k = 0; k <= 9; k++) { const t = k / 9; put(gem, p[0] + (q[0] - p[0]) * t, a.y + 6.7 - Math.sin(t * Math.PI) * 1.1, p[1] + (q[1] - p[1]) * t, 0, 0.16, 0.2, 0.16, WARM, g(k % 3 ? WARM : L('#ff7a5c'))); }
     }
@@ -261,6 +264,7 @@ function buildHill({ chunkOf, rect, mm, group }) {
   };
 
   // --- the town ---
+  plots.push([LOOK.x, LOOK.z - 1.5, LOOK.r * 2 + 2, 24]);
   palace(-120, 1531, 42.2);
   for (const [x, z, h] of [[-300, 1545, 46], [30, 1530, 40], [-215, 1600, 54], [-20, 1605, 50]]) lantern(x, z, h);
   for (const [x, z] of [[-150, 1468], [-190, 1468.5], [-160, 1424.5], [-197, 1424], [-150, 1380.5], [-187, 1380], [-157, 1336.5]]) cafe(x, z);
@@ -286,8 +290,10 @@ function buildHill({ chunkOf, rect, mm, group }) {
   for (let x = -380; x <= -18; x += 14) for (const z of [1129.5, 1230.5]) { put(unit, x, 1.8, z, 0, 0.12, 3.6, 0.12, POLE); put(unit, x, 3.7, z, 0, 0.4, 0.4, 0.4, WARM, g(WARM)); glows.push([x, 0.13, z, 5, 5, '#ffbe78', 0.5], [x, -0.27, z + (z < 1180 ? 13 : -13), 1.3, 15, '#ffb768', 0.5]); }
   { const [x0, z0, x1, z1] = MARINA; for (const [a, b, n] of [[[x0, z0], [x1, z0], [0, 0, 1]], [[x0, z1], [x1, z1], [0, 0, -1]], [[x0, z0], [x0, z1], [1, 0, 0]], [[x1, z0], [x1, z1], [-1, 0, 0]]]) quad([a[0], -1.5, a[1]], [b[0], -1.5, b[1]], [b[0], 0.03, b[1]], [a[0], 0.03, a[1]], CONC, W0, n); rect(x0, z0, x1, z1); }
 
+  buildNightLife({ put, quad, grad, detail, into, yacht, bush, lattice, glows, rect, taken, wash, g, L, SH, Z4, ground, C: { WARM, AMB, POLE, STONE, TRIM, DARK, TQ } });
+
   // --- palms ---
-  const PG = roamPalmGeo(), TR = L('#5a4636'), LF = L('#4a6b3e'), palm = (x, z, y) => { const s = 0.8 + R() * 0.4, r = R() * 6; put(PG.trunk, x, y, z, r, s, s, s, TR); put(PG.leaves, x, y, z, r, s, s, s, LF); };
+  const PG = roamPalmGeo(), TR = L('#5a4636'), LF = L('#4a6b3e'), palm = (x, z, y) => { const s = 0.8 + R() * 0.4, r = R() * 6; if (Math.abs(x - LOOK.x) < 19 && z > 1452 && z < LOOK.road) return; /* the lookout's view stays open */ put(PG.trunk, x, y, z, r, s, s, s, TR); put(PG.leaves, x, y, z, r, s, s, s, LF); };
   for (let i = 430; i < RD.length - 40; i += 17) { const [x, z] = off(RD[i], i % 2 ? 8.8 : -8.8); if (near(x, z)[0] > 8) palm(x, z, ground(x, z)); }
   for (let i = 0; i < 80; i++) { const x = -262 + R() * 175, z = 1318 + R() * 170; if (near(x, z)[0] > 10) palm(x, z, ground(x, z) - 0.2); }
 
@@ -318,6 +324,7 @@ function buildHill({ chunkOf, rect, mm, group }) {
 }
 // the detail cells become meshes once the shared city material exists
 function finishHill(cityMat, group) {
+  finishNightLife(cityMat, group);
   const h = world.hill; for (const c of h.cells) { const m = c.b.mesh(cityMat); m.visible = false; group.add(m); h.meshes.push([m, c.x, c.z]); c.b = null; } h.cells = null;
 }
 const HILL_NEAR = 125; // metres at which a detail cell appears; shrinks with the frame budget (LOD.k)
