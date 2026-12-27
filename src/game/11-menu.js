@@ -1,6 +1,6 @@
 /* ================= menu UI ================= */
 const SECTIONS = [['roam', 'Free roam'], ['race', 'Drag race'], ['car', 'Car'], ['kits', 'Body kits'], ['body', 'Body'], ['aero', 'Aero'], ['paint', 'Paint'], ['vinyl', 'Vinyl'], ['wheels', 'Wheels'], ['lights', 'Lights'], ['perf', 'Performance'], ['dyno', 'Dyno'], ['loc', 'Location'], ['import', 'My car (.glb)'], ['save', 'Save & share']];
-const VISUAL_ONLY = ['bov', 'color', 'color2', 'finish', 'vinyl', 'vinylColor', 'sticker', 'stickerColor', 'rimColor', 'caliper', 'tint', 'neon', 'headlight', 'lightsOn', 'engine', 'turbo', 'nitro', 'gearbox', 'tires', 'finalDrive', 'ecu', 'nitroTune'];
+const VISUAL_ONLY = ['bov', 'color', 'color2', 'finish', 'vinyl', 'vinylColor', 'vinylColor2', 'vinylColor3', 'raceNum', 'sticker', 'stickerColor', 'rimColor', 'caliper', 'tint', 'neon', 'headlight', 'lightsOn', 'engine', 'turbo', 'nitro', 'gearbox', 'tires', 'finalDrive', 'ecu', 'nitroTune'];
 let toastTimer = 0;
 function say(text, bad = false) {
   const m = $('msg'); m.textContent = text; m.classList.toggle('bad', bad);
@@ -21,11 +21,13 @@ const optsOf = (g) => {
   if (g.type === 'models') return MODEL_LIST.map(([val, label, desc]) => ({ val, label, desc }));
   if (g.type === 'kits') return KITS.map(([label, desc, parts], i) => ({ val: i, label, desc, parts }));
   if (g.type === 'loc') return LOCS.map(([val, label, desc]) => ({ val, label, desc }));
-  if (g.type === 'pills' || g.type === 'swatch') return g.opts.map(([val, label]) => ({ val, label, hex: g.type === 'swatch' ? val : null }));
+  if (g.type === 'sets') return WRAPS[cfg.vinyl].sets.map(([label, ...hexes], i) => ({ val: i, label, hexes, parts: wrapSet(cfg.vinyl, i) }));
+  if (g.type === 'pills' || g.type === 'swatch') return g.opts.map(([val, label, desc]) => ({ val, label, desc, hex: g.type === 'swatch' ? val : null }));
   return [];
 };
 const kitIndexOf = (c) => KITS.findIndex(([, , parts]) => Object.entries(parts).every(([k, v]) => c[k] === v));
 const indexIn = (g, c, l) => {
+  if (g.type === 'sets') return optsOf(g).findIndex((o) => Object.entries(o.parts).every(([k, v]) => c[k] === v));
   if (g.type === 'kits') return kitIndexOf(c);
   if (g.type === 'loc') return LOCS.findIndex((x) => x[0] === l);
   if (g.key) return optsOf(g).findIndex((o) => o.val === c[g.key]);
@@ -34,22 +36,32 @@ const indexIn = (g, c, l) => {
 const curIndex = (g) => indexIn(g, cfg, loc);
 const valueLabel = (g) => {
   if (g.type === 'sticker') return cfg.sticker || 'None';
+  if (g.type === 'number') return String(cfg.raceNum);
   if (g.type === 'save') return '';
   if (g.type === 'import') return customCar && cfg.custom ? customCar.name : 'Off';
   if (g.type === 'roam') return 'Neon Bay';
   if (g.type === 'race') return MODES.find((m) => m[0] === raceMode)[1];
   if (g.type === 'dyno') return dyno(cfg).et.toFixed(2) + ' s';
   const i = curIndex(g);
-  return i < 0 ? (g.type === 'kits' ? 'Custom' : '') : optsOf(g)[i].label;
+  return i < 0 ? (g.type === 'kits' || g.type === 'sets' ? 'Custom' : '') : optsOf(g)[i].label;
 };
 const nav = { level: 0, s: 0, g: 0, o: 0, orig: null };
 const curGroups = () => groupsOf(SECTIONS[nav.s][0]);
 const curGroup = () => curGroups()[nav.g];
 
 function refresh(keys) { updateMaterials(); if (keys.some((k) => !VISUAL_ONLY.includes(k))) rebuildCar(); renderStats(); }
+// A wrap comes with its first colour set, body included. Leaving the wraps brings back the paint from before, unless the body was repainted meanwhile.
+let plainPaint = null;
+function vinylParts(id) {
+  const from = WRAPS[cfg.vinyl];
+  if (WRAPS[id]) { if (!from) plainPaint = { color: cfg.color, vinylColor: cfg.vinylColor }; return { vinyl: id, ...wrapSet(id, 0) }; }
+  if (!from || !plainPaint) return { vinyl: id };
+  return { vinyl: id, vinylColor: plainPaint.vinylColor, color: from.sets.some((s) => s[1] === cfg.color) ? plainPaint.color : cfg.color };
+}
 function applyOption(g, i) {
   const o = optsOf(g)[i]; if (!o) return;
-  if (g.type === 'kits') { Object.assign(cfg, o.parts); refresh(Object.keys(o.parts)); }
+  const parts = g.key === 'vinyl' ? (o.val === cfg.vinyl ? {} : vinylParts(o.val)) : o.parts;
+  if (parts) { Object.assign(cfg, parts); refresh(Object.keys(parts)); }
   else if (g.type === 'loc') setLocation(o.val);
   else { cfg[g.key] = o.val; refresh([g.key]); }
 }
@@ -118,6 +130,16 @@ function renderPicker() {
     if (nav.level === 2) setTimeout(() => inp.focus(), 0);
     return;
   }
+  if (g.type === 'number') {
+    left.append(el('div', 'p-name', String(cfg.raceNum))); head.append(el('div', 'p-desc', 'From 0 to 99.'));
+    const f = el('div', 'form');
+    const inp = el('input'); inp.id = 'raceNum'; inp.type = 'text'; inp.inputMode = 'numeric'; inp.maxLength = 2; inp.value = cfg.raceNum; inp.autocomplete = 'off'; inp.setAttribute('aria-label', 'Race number');
+    inp.oninput = () => { inp.value = inp.value.replace(/\D/g, ''); if (!inp.value) return; cfg.raceNum = +inp.value; drawVinyl(); invalidate(); left.lastChild.textContent = String(cfg.raceNum); };
+    f.append(inp, skewBtn('Done', 'primary', () => { back(); render(); }));
+    p.append(f);
+    if (nav.level === 2) setTimeout(() => { inp.focus(); inp.select(); }, 0);
+    return;
+  }
   if (g.type === 'import') { renderImportPicker(p, head, left); return; }
   if (g.type === 'roam') { renderRoamPicker(p, head, left); return; }
   if (g.type === 'race') { renderRacePicker(p, head, left); return; }
@@ -157,9 +179,10 @@ function renderPicker() {
   const cards = el('div', 'cards'); cards.setAttribute('role', 'listbox'); cards.setAttribute('aria-label', g.title);
   let curCard = null;
   opts.forEach((op, i) => {
-    const c = el('button', 'card' + (g.type === 'kits' || g.type === 'models' ? ' kit' : '')); c.type = 'button'; c.setAttribute('role', 'option');
+    const c = el('button', 'card' + (op.desc ? ' kit' : '')); c.type = 'button'; c.setAttribute('role', 'option');
     if (g.type === 'swatch') { const d = el('span', 'dot' + (op.val === 'off' ? ' off' : '')); if (op.val !== 'off') d.style.background = op.hex; c.append(d, el('span', null, op.label)); }
-    else if (g.type === 'kits' || g.type === 'models') { c.append(el('span', null, op.label), el('small', null, op.desc)); }
+    else if (g.type === 'sets') { const d = el('span', 'dots'); for (const hex of op.hexes) d.append(Object.assign(el('i'), { style: 'background:' + hex })); c.append(d, el('span', null, op.label)); }
+    else if (op.desc) { c.append(el('span', null, op.label), el('small', null, op.desc)); }
     else c.append(el('span', null, op.label));
     if (i === fitted) c.classList.add('fit');
     if (i === idx && nav.level === 2) { c.classList.add('cur'); curCard = c; }
@@ -193,7 +216,7 @@ window.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
     if (e.key === 'Enter' && t.id === 'roamName') { e.preventDefault(); t.blur(); startRoam(); return; }
-    if (e.key === 'Escape' || (e.key === 'Enter' && t.id === 'sticker')) { t.blur(); back(); render(); e.preventDefault(); }
+    if (e.key === 'Escape' || (e.key === 'Enter' && (t.id === 'sticker' || t.id === 'raceNum'))) { t.blur(); back(); render(); e.preventDefault(); }
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -221,7 +244,7 @@ window.addEventListener('keydown', (e) => {
       else handled = false;
     }
     else if (g.type === 'dyno') { if (k === 'Escape' || k === 'Backspace') back(); else handled = false; }
-    else if (g.type === 'save' || g.type === 'sticker' || g.type === 'import') { if (k === 'Escape' || k === 'Backspace') back(); else handled = false; }
+    else if (g.type === 'save' || g.type === 'sticker' || g.type === 'number' || g.type === 'import') { if (k === 'Escape' || k === 'Backspace') back(); else handled = false; }
     else if (k === 'ArrowRight') step(1);
     else if (k === 'ArrowLeft') step(-1);
     else if (k === 'Enter') commit();

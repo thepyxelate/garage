@@ -16,7 +16,7 @@ async function startRoam(spawn) {
   cfg.lightsOn = true; updateMaterials();
   beams.forEach((b) => { b.distance = 55; b.angle = 0.42; b.intensity = 60; b.visible = true; });
   for (const e of Object.values(ENVS)) e.group.visible = false;
-  world.group.visible = true;
+  world.group.visible = true; autoLoad();
   scene.environment = world.env; scene.background = world.bg; scene.fog = world.fog; renderer.toneMappingExposure = 0.95;
   camera.near = 0.5; camera.far = 900; camera.fov = camera.aspect < 1.1 ? 70 : 60; camera.updateProjectionMatrix(); // the driving lens from the first frame
   document.documentElement.style.setProperty('--accent', '#ff5fa8'); document.documentElement.style.setProperty('--accent-ink', '#1d0010');
@@ -32,7 +32,7 @@ async function startRoam(spawn) {
   const rigT = ensureRoamTraffic(); for (const T of rigT) for (const k of ['body', 'dark', 'tail', 'head']) if (!T[k].parent) world.group.add(T[k]);
   if (!rigT.glow.parent) world.group.add(rigT.glow);
   for (const c of veh) spawnVeh(c, R.x, R.z, c.bot ? 60 : 40, c.bot ? 320 : 380);
-  for (const p of net.players.values()) { p.buf = []; if (!p.rig) { p.rig = makeLiteRig(p.look, p.color); world.group.add(p.rig); } }
+  for (const p of net.players.values()) { p.buf = []; if (!p.rig) { p.rig = makeLiteRig(p.look, p.color, p.remote); world.group.add(p.rig); } }
   controls.enabled = false; setSpin(false); tween = null;
   $('stage').classList.add('roaming'); $('roam').hidden = false;
   tagFor('me'); roam.meTag.nm.textContent = myName; $('roStyle').textContent = bestDriftTxt();
@@ -41,6 +41,8 @@ async function startRoam(spawn) {
   net.enter();
   R.warming = true; roamFrame(0); // nothing is drawn until the shaders are ready
   try { await compileScene(Object.values(ENVS).map((e) => e.group)); } catch (e) { /* compile on first draw instead */ }
+  // the graphics card gets the shapes and pictures around the car now, behind the loading screen, not in the first seconds of driving
+  if (R.active) { lodUpdate(0); const q = camera.quaternion.clone(), up = new THREE.Vector3(0, 1, 0); for (let i = 0; i < 8 && R.active; i++) { camera.quaternion.copy(q).premultiply(new THREE.Quaternion().setFromAxisAngle(up, i * Math.PI / 2)); camera.updateMatrixWorld(); composer.render(); await new Promise((r) => requestAnimationFrame(r)); } camera.quaternion.copy(q); }
   R.warming = false; $('loading').hidden = true;
   if (!R.active) return; // left again while it was loading
   audioStart();
@@ -48,7 +50,8 @@ async function startRoam(spawn) {
 }
 function exitRoam(keepNet) {
   const R = roam; if (!R.active) return;
-  if (LOD.prs !== 1) { LOD.prs = 1; renderer.setPixelRatio(LOD.basePR); resize(); }
+  autoSave();
+  if (LOD.prs !== 1) { LOD.prs = view.k = 1; sizeScene(); }
   speedFx.enabled = false; restReset(); nightOff(); if (!keepNet) net.exit();
   jobsOff();
   endEvent(true); if (R.photo) setPhoto(false); if (R.mapOpen) setMap(false);
@@ -107,7 +110,7 @@ function roamFrame(dtRaw) {
     let dh = s1.h - s0.h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
     p.x = s0.x + (s1.x - s0.x) * k; p.z = s0.z + (s1.z - s0.z) * k; p.h = s0.h + dh * k; p.y = (s0.y || 0) + ((s1.y || 0) - (s0.y || 0)) * k;
     p.rig.position.set(p.x, p.y + ROAD_Y, p.z); p.rig.rotation.y = -p.h;
-    p.rig.visible = s1.y > -100 && Math.hypot(p.x - R.x, p.z - R.z) < 320; // y < -100: that driver is on the drag strip
+    { const d = Math.hypot(p.x - R.x, p.z - R.z); p.rig.visible = s1.y > -100 && d < 320; farParts(p.rig, d); } // y < -100: that driver is on the drag strip
   }
   // place the player's car
   const fx = Math.cos(R.h), fz = Math.sin(R.h);

@@ -19,12 +19,11 @@ function setSpin(on) { controls.autoRotate = on; spinBtn.setAttribute('aria-pres
 spinBtn.onclick = () => setSpin(!controls.autoRotate);
 viewsEl.append(spinBtn);
 const qBtn = document.createElement('button'); qBtn.type = 'button'; qBtn.className = 'chip-btn';
-const LOD = { k: 1, ms: 16, t: 0, lock: false, far0: 620, far: 620, R: [0, 0], chunks: 0, on: [0, 0], PIX: 5, basePR: 1, prs: 1, prT: 0, wait: 0, back: 4, up: false };
+const LOD = { k: 1, ms: 16, sv: 0, t: 0, lock: false, far0: 620, far: 620, R: [0, 0], chunks: 0, on: [0, 0], PIX: 5, prs: 1, prT: 0, wait: 0, back: 4, up: false };
 function applyQuality() {
   const L = qLevel, dpr = window.devicePixelRatio || 1;
-  renderer.setPixelRatio(L === 'high' ? Math.min(dpr, 1.5) : L === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 0.8));
-  LOD.basePR = renderer.getPixelRatio(); LOD.prs = 1;
-  { const sm = L === 'high' ? 4 : L === 'medium' ? 2 : 0; for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== sm) { rt.samples = sm; rt.dispose(); } }
+  view.base = Math.min(dpr, L === 'high' ? 1.5 : L === 'medium' ? 1 : 0.8); view.msaa = L === 'high' ? 4 : L === 'medium' ? 2 : 0;
+  if (!(LOD.k < 1)) view.k = LOD.prs = 1; // otherwise the picture stays the size the frame budget settled on
   bloom.enabled = L !== 'low'; mirror.visible = L !== 'low';
   if (L !== 'low') { const sz = L === 'high' ? 1024 : 512; mirror.getRenderTarget().setSize(sz, sz); }
   for (const e of Object.values(ENVS)) e.sun.castShadow = L !== 'low';
@@ -33,7 +32,7 @@ function applyQuality() {
   qBtn.textContent = 'Quality: ' + (qPref === 'eco' ? 'Eco · 30 fps' : (qPref === 'auto' ? 'Auto · ' : '') + L.charAt(0).toUpperCase() + L.slice(1));
 }
 function setQuality(pref) {
-  qPref = pref; qLevel = pref === 'auto' ? 'high' : pref === 'eco' ? 'low' : pref;
+  LOD.k = 1; qPref = pref; qLevel = pref === 'auto' ? 'high' : pref === 'eco' ? 'low' : pref;
   try { localStorage.setItem('raven-rs-quality', pref); } catch (e) { /* storage unavailable */ }
   applyQuality();
 }
@@ -41,12 +40,25 @@ qBtn.onclick = () => { const order = ['auto', 'high', 'medium', 'low', 'eco']; s
 viewsEl.append(qBtn);
 // Auto quality: step down when continuous rendering runs under ~40 fps
 let fpsAcc = 0, fpsN = 0, lastDrop = 0;
+// what this machine settled on in the city last time, so the next visit starts smooth instead of finding out again
+const AUTO_KEY = 'raven-rs-auto';
+function autoSave() { if (qPref !== 'auto' || LOD.lock) return; try { localStorage.setItem(AUTO_KEY, JSON.stringify({ k: +LOD.k.toFixed(2), q: qLevel })); } catch (e) { /* storage unavailable */ } }
+function autoLoad() {
+  if (qPref === 'auto' && !LOD.sv) {
+    LOD.sv = 1; LOD.k = 0.8; // a first visit starts in the middle and grows within seconds if the machine can do more
+    try { const s = JSON.parse(localStorage.getItem(AUTO_KEY)); if (s && s.k >= 0.45 && s.k <= 1.25) { LOD.k = Math.min(1.25, s.k + 0.02); if (s.q === 'medium' && qLevel === 'high') { qLevel = 'medium'; applyQuality(); } } } catch (e) { /* nothing usable was kept */ }
+  }
+  LOD.prs = view.k = lodSize(); LOD.prT = performance.now(); LOD.ms = 17; sizeScene();
+}
+// the share of the full picture size that goes with the frame budget, in steps of a tenth
+function lodSize() { return Math.round(clamp(LOD.k, 0.6, 1) * 10) / 10; }
 function trackFps(dt) {
   if (qPref !== 'auto' || qLevel === 'low' || dt > 0.25) return;
+  if (roam.active && LOD.k > 0.56) { fpsAcc = fpsN = 0; return; } // the city first gives up picture size and distance (lodUpdate); bloom goes last
   fpsAcc += dt; fpsN++;
   if (fpsN < 90) return;
   const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
-  if (fps < 40 && performance.now() - lastDrop > 4000) { lastDrop = performance.now(); qLevel = qLevel === 'high' ? 'medium' : 'low'; applyQuality(); say('Graphics lowered to keep it smooth.'); }
+  if (fps < (roam.active ? 30 : 40) && performance.now() - lastDrop > 4000) { lastDrop = performance.now(); qLevel = qLevel === 'high' ? 'medium' : 'low'; applyQuality(); say('Graphics lowered to keep it smooth.'); }
 }
 controls.addEventListener('start', () => { tween = null; });
 controls.addEventListener('change', invalidate);

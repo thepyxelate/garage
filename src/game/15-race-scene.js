@@ -20,8 +20,9 @@ const noseOf = (rig) => (rig && rig.userData.dims ? rig.userData.dims.front + 0.
 function ensureRival(look) {
   const key = JSON.stringify(look);
   if (rivalRig && rivalRig.userData.key === key) return;
-  if (rivalRig) { rivalRig.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); scene.remove(rivalRig); }
-  rivalRig = makeRig(clean({ ...DEFAULTS, ...look }), new Map([[CM.paint, rivalPaint], [CM.plain, rivalPaint]]));
+  if (rivalRig) { rivalRig.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); scene.remove(rivalRig); const v = rivalRig.userData.vinyl; if (v) { v.map.dispose(); v.dispose(); } }
+  const c = clean({ ...DEFAULTS, ...look }), vinyl = c.vinyl === 'none' ? rivalPaint : wrapPaint(c, rivalPaint); // a real driver in a 1v1 brings their own vinyl
+  rivalRig = makeRig(c, new Map([[CM.paint, vinyl], [CM.plain, rivalPaint]])); if (vinyl !== rivalPaint) rivalRig.userData.vinyl = vinyl;
   rivalRig.userData.key = key; rivalRig.visible = false; scene.add(rivalRig);
 }
 function buildGhost(look) {

@@ -1,6 +1,14 @@
 /* ================= renderer / scene ================= */
 const $ = (id) => document.getElementById(id);
 const canvas = document.getElementById('c'), stage = document.getElementById('stage');
+// Cheaper light sums, same picture. three.js works out every lamp for every pixel, even where the lamp adds exactly nothing
+// (outside a headlight's cone, beyond the neon's reach), and looks up a mirror image of the sky for walls too rough to show one.
+// Both are skipped. This has to run before the first shader is built.
+{
+  const C = THREE.ShaderChunk, swap = (k, a, b) => { if (C[k].includes(a)) C[k] = C[k].split(a).join(b); else console.warn('three.js changed: light saving off in ' + k); };
+  swap('lights_fragment_begin', 'RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,');
+  swap('lights_fragment_maps', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'if ( material.roughness < 0.7 || metalnessFactor > 0.2 ) radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );');
+}
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
