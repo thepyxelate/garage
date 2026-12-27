@@ -4,7 +4,8 @@ import { SIGN_KIND, BILLBOARDS, signAtlas } from '../world/signs.js';
 //  * draw distance = fog distance: a chunk is drawn only while its nearest edge is inside the fog, so nothing pops
 //  * LOD by screen-space size: an object of size S at distance d covers S*H / (2*d*tan(fov/2)) pixels, so a tier is
 //    drawn out to d = S*H / (2*tan(fov/2)*PIX), with 12 % hysteresis against flicker at the boundary
-//  * frame budget controller: a smoothed frame time above 21 ms shrinks the detail scale k, below 14.5 ms grows it;
+//  * frame budget controller: a smoothed frame time above 21 ms shrinks the detail scale k, below 17.6 ms (a 60 Hz screen
+//    never shows less than 16.7) grows it after a pause that doubles every time growing turned out to be too much;
 //    k scales the tier radii and the fog/draw distance together, so a slow machine trades distance for frame rate
 //  * dynamic resolution: pixels cost more than triangles here (a frame is only ~230k triangles), so k also scales
 //    the render resolution, in 10 % steps and at most once every 2.5 s so the change is not felt as a hitch
@@ -12,7 +13,7 @@ function lodUpdate(dt) {
   const L = LOD, cam = camera.position;
   if (!L.lock && dt > 0 && !roam.mapOpen) {
     L.ms += (Math.min(dt, 0.1) * 1000 - L.ms) * 0.06; L.t += dt;
-    if (L.t > 0.5) { L.t = 0; const lo = qLevel === 'low' ? 0.45 : 0.55, hi = qPref === 'eco' ? 0.7 : qLevel === 'low' ? 0.8 : qLevel === 'medium' ? 1 : 1.25; const cap = qPref === 'eco' ? 2 : 1; if (L.ms > 21 * cap) L.k *= 0.94; else if (L.ms < 14.5 * cap) L.k *= 1.03; L.k = clamp(L.k, lo, hi); // eco runs at 30 fps on purpose
+    if (L.t > 0.5) { L.t = 0; const lo = qLevel === 'low' ? 0.45 : 0.55, hi = qPref === 'eco' ? 0.7 : qLevel === 'low' ? 0.8 : qLevel === 'medium' ? 1 : 1.25; const cap = qPref === 'eco' ? 2 : 1; L.wait -= 0.5; if (L.ms > 21 * cap) { L.k *= 0.94; if (L.up) { L.up = false; L.back = Math.min(60, L.back * 2); } L.wait = L.back; } else if (L.ms < 17.6 * cap && L.wait <= 0) { L.k *= 1.03; L.up = true; } L.k = clamp(L.k, lo, hi); // eco runs at 30 fps on purpose
       const sc = Math.round(clamp(L.k, 0.6, 1) * 10) / 10, now = performance.now();
       if (sc !== L.prs && now - L.prT > 2500) { L.prs = sc; L.prT = now; renderer.setPixelRatio(L.basePR * sc); composer.setPixelRatio(renderer.getPixelRatio()); const cv = renderer.domElement; renderer.setSize(cv.clientWidth, cv.clientHeight, false); composer.setSize(cv.clientWidth, cv.clientHeight); }
     }
@@ -35,14 +36,17 @@ function buildWorld() {
   const districtOf = (x, z) => (x > 400 ? 'harbor' : Math.abs(x) <= 400 && z > -400 && z < 300 ? 'downtown' : z >= 300 ? 'shore' : z < -400 ? 'north' : 'west');
   // which strip of the road atlas an edge is paved with
   const surfOf = (e) => {
-    const r = e.road; if (r.type === 'highway') return 2;
+    const r = e.road; if (r.type === 'highway') return 2; if (r.type === 'circle') return 10; if (r.q) return { bozor: 11, old: 5, kanal: 9 }[r.q];
     const p = rPoint(r, (e.lo + e.hi) / 2), d = districtOf(p.x, p.z);
     if (r.type === 'avenue') return !r.isBridge && !r.isle && Math.abs(p.z - 300) < 1 ? 8 : 1;
     return d === 'west' ? 5 : d === 'harbor' ? 6 : d === 'north' ? 7 : d === 'shore' ? 9 : 0;
   };
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   const chunks = new Map();
+  // while something is built turned (see turned()), it all goes into one chunk and its collision shapes wait in a list
+  let spin = null;
   const chunkOf = (x, z) => {
+    if (spin) return spin.ch;
     const cx = clamp(Math.floor((x + 1000) / CH), 0, NCH - 1), cz = clamp(Math.floor((z + 1000) / CH), 0, 10), k = cx * 16 + cz;
     if (!chunks.has(k)) { const city = new GeoBuf(); city.tiers = [new GeoBuf(), new GeoBuf()]; chunks.set(k, { city, road: new GeoBuf(), x: (cx + 0.5) * CH - 1000, z: (cz + 0.5) * CH - 1000 }); }
     return chunks.get(k);
@@ -50,6 +54,7 @@ function buildWorld() {
   // collision shapes in a 32 m hash
   const HC = 32, hash = new Map();
   const addShape = (s) => {
+    if (spin) { spin.shapes.push(s); return; }
     const P = 1.6, x0 = (s.t ? s.x - s.r : s.x0) - P, x1 = (s.t ? s.x + s.r : s.x1) + P, z0 = (s.t ? s.z - s.r : s.z0) - P, z1 = (s.t ? s.z + s.r : s.z1) + P;
     for (let i = Math.floor(x0 / HC); i <= Math.floor(x1 / HC); i++) for (let j = Math.floor(z0 / HC); j <= Math.floor(z1 / HC); j++) {
       const k = i * 4096 + j; if (!hash.has(k)) hash.set(k, []); hash.get(k).push(s);
@@ -65,15 +70,17 @@ function buildWorld() {
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const mm = []; // minimap drawing list
 
-  const C_DECK = lin('#2a2a33'), C_RAIL = lin('#3b3b46'), C_RLIGHT = lin('#7fc8ff'), C_SKYL = lin('#ff5fd2');
+  const C_DECK0 = lin('#2a2a33'), C_RAIL0 = lin('#3b3b46'), C_RLIGHT = lin('#7fc8ff'), C_SKYL = lin('#ff5fd2');
   const signs = []; // textured billboards, drawn as one mesh at the end
+  const seedAt = (x, z) => 1 + Math.floor(Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1 * 2147483000); // every street and block draws its own random numbers, so a change in one place leaves the rest alone
   // the underside, sides and concrete rails of an elevated road piece
-  const deckPiece = (ch, L0, R0, L1, R1, nx, nz, lights) => {
+  const deckPiece = (ch, L0, R0, L1, R1, nx, nz, lights, stone, rails = true) => {
+    const C_DECK = stone || C_DECK0, C_RAIL = stone || C_RAIL0;
     const dn = (p) => [p[0], p[1] - 1.2, p[2]], inn = (p, sg, d) => [p[0] + nx * sg * d, p[1], p[2] + nz * sg * d], up = (p, d) => [p[0], p[1] + d, p[2]];
     ch.quad(dn(L0), dn(R0), dn(R1), dn(L1), C_DECK, Z4, W0, [0, -1, 0]);
     ch.quad(L0, L1, dn(L1), dn(L0), C_DECK, Z4, W0, [-nx, 0, -nz]);
     ch.quad(R0, R1, dn(R1), dn(R0), C_DECK, Z4, W0, [nx, 0, nz]);
-    for (const [A, B, sg] of [[L0, L1, 1], [R0, R1, -1]]) {
+    if (rails) for (const [A, B, sg] of [[L0, L1, 1], [R0, R1, -1]]) {
       const A2 = inn(A, sg, 0.35), B2 = inn(B, sg, 0.35);
       ch.quad(A2, B2, up(B2, 0.95), up(A2, 0.95), C_RAIL, Z4, W0, [nx * sg, 0, nz * sg]);
       ch.quad(up(A, 0.95), up(B, 0.95), up(B2, 0.95), up(A2, 0.95), lights || C_RAIL, Z4, lights ? [lights[0] * 0.6, lights[1] * 0.6, lights[2] * 0.6, 1] : W0, [0, 1, 0]);
@@ -88,19 +95,19 @@ function buildWorld() {
     const strip = (a, b, rw, u0) => {
       // sample at polyline corners and at least every 40 m so pieces land in the right chunk
       // (closer where a ramp bends, or the flat pieces would stand above the curve the wheels follow)
-      const ss = [a], bend = (s) => Math.abs(r.hAt(s) - 2 * r.hAt(s + 4) + r.hAt(s + 8)) > 0.02;
+      const ss = [a], bend = (s) => (r.hump ? Math.abs(s + 2 - r.hump) < 16 : Math.abs(r.hAt(s) - 2 * r.hAt(s + 4) + r.hAt(s + 8)) > 0.02);
       for (let s = a; s < b - 0.01;) {
-        let nx = Math.min(b, s + (!r.hAt ? 40 : bend(s) ? 3 : 8));
+        let nx = Math.min(b, s + (!r.hAt ? 40 : bend(s) ? (r.hump ? 1.5 : 3) : r.hump ? 40 : 8));
         for (let k = 0; k < r.cum.length; k++) for (const off of r.closed ? [0, r.len] : [0]) { const c = r.cum[k] + off; if (c > s + 0.05 && c < nx) nx = c; }
         ss.push(nx); s = nx;
       }
       for (let k = 1; k < ss.length; k++) {
         const p0 = rPoint(r, ss[k - 1]), p1 = rPoint(r, ss[k]);
         // use the segment direction at the midpoint so corners stay closed
-        const pm = rPoint(r, (ss[k - 1] + ss[k]) / 2), nx0 = -pm.tz, nz0 = pm.tx;
+        const pm = rPoint(r, (ss[k - 1] + ss[k]) / 2), nx0 = -pm.tz, nz0 = pm.tx, e0 = r.vt ? p0 : pm, e1 = r.vt ? p1 : pm; // (a smooth street has its own direction at each corner)
         const y0 = r.hAt ? r.hAt(ss[k - 1]) : 0, y1 = r.hAt ? r.hAt(ss[k]) : 0;
-        const h = w / 2, L0 = [p0.x - nx0 * h, y0 + 0.06, p0.z - nz0 * h], R0 = [p0.x + nx0 * h, y0 + 0.06, p0.z + nz0 * h], L1 = [p1.x - nx0 * h, y1 + 0.06, p1.z - nz0 * h], R1 = [p1.x + nx0 * h, y1 + 0.06, p1.z + nz0 * h];
-        if (Math.max(y0, y1) > 0.05) deckPiece(chunkOf(pm.x, pm.z).city, L0, R0, L1, R1, nx0, nz0, r.isBridge ? C_RLIGHT : r.sky ? C_SKYL : null);
+        const h = w / 2, L0 = [p0.x + e0.tz * h, y0 + 0.06, p0.z - e0.tx * h], R0 = [p0.x - e0.tz * h, y0 + 0.06, p0.z + e0.tx * h], L1 = [p1.x + e1.tz * h, y1 + 0.06, p1.z - e1.tx * h], R1 = [p1.x - e1.tz * h, y1 + 0.06, p1.z + e1.tx * h];
+        if (Math.max(y0, y1) > 0.05) deckPiece(chunkOf(pm.x, pm.z).city, L0, R0, L1, R1, nx0, nz0, r.isBridge ? C_RLIGHT : r.sky ? C_SKYL : null, r.hump && lin('#8f8672'), !r.hump || humpWall(r, (ss[k - 1] + ss[k]) / 2));
         const u0v = u0 === undefined ? ss[k - 1] / 16 : u0, u1v = u0 === undefined ? ss[k] / 16 : u0 + (ss[k] - ss[k - 1]) / 16;
         chunkOf(pm.x, pm.z).road.quad(L0, L1, R1, R0, W0, [[u0v, rowV(rw, 0)], [u1v, rowV(rw, 0)], [u1v, rowV(rw, 1)], [u0v, rowV(rw, 1)]], W0, [0, 1, 0]);
       }
@@ -117,6 +124,10 @@ function buildWorld() {
     const P = (sa, sb) => [n.x + ta.tx * ha * sa + tb.tx * hb * sb, 0.06, n.z + ta.tz * ha * sa + tb.tz * hb * sb];
     const c = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)], u1 = Math.max(ha, hb) / 8;
     chunkOf(n.x, n.z).road.quad(c[0], c[1], c[2], c[3], W0, [[0, rowV(3, 0.05)], [u1, rowV(3, 0.05)], [u1, rowV(3, 0.95)], [0, rowV(3, 0.95)]], W0, [0, 1, 0]);
+    // in the quarters streets meet at any angle and the kerbs are rounded: asphalt under the whole corner, a little lower
+    const q = inQuarter(n.x, n.z); if (!q) continue;
+    const kr = q.round + 1, R = Math.max(Math.hypot(ha + kr, hb), Math.hypot(ha, hb + kr)), D = 0.03, N = 20, road = chunkOf(n.x, n.z).road, lx = 9, at = (k) => { const a = k / N * Math.PI * 2; return [clamp(n.x + R * Math.cos(a), q.x0 - lx, q.x1 + lx), D, clamp(n.z + R * Math.sin(a), q.z0 - lx, q.z1 + lx)]; }, uv = (p) => [p[0] / 16, rowV(3, 0.5 + (p[2] - n.z) / R * 0.45)], m = [n.x, D, n.z];
+    for (let k = 0; k < N; k++) { const a = at(k), b = at(k + 1); road.quad(m, a, b, b, W0, [uv(m), uv(a), uv(b), uv(b)], W0, [0, 1, 0]); }
   }
   for (const r of roads) mm.push({ k: 'road', pts: r.pts, w: r.w, type: r.type, closed: r.closed, sky: !!r.sky });
 
@@ -152,42 +163,46 @@ function buildWorld() {
     if (y0 < 0.3 && (nearSky(x, z, x, z, 13) || MOON.near(x, z, 1))) return;
     // pole on the sidewalk (or the deck rail), arm reaching over the road, a glowing head, a pool of light below
     const ch = chunkOf(x, z).city, ang = Math.atan2(nz, nx);
+    const post = () => {
     ch.box(x - 0.09, z - 0.09, x + 0.09, z + 0.09, y0, y0 + H, C_POLE, W0, C_POLE, 0, 0, false);
     ch.obox(x + nx * reach / 2, z + nz * reach / 2, ang, reach / 2, 0.06, y0 + H - 0.12, y0 + H, C_POLE, W0);
-    ch.obox(x + nx * reach, z + nz * reach, ang, 0.55, 0.2, y0 + H - 0.22, y0 + H - 0.05, C_LAMP, glowW(C_LAMP));
-    pools.push([x + nx * reach, z + nz * reach, H, y0]); if (y0 < 0.3) circ(x, z, 0.25);
+    ch.obox(x + nx * reach, z + nz * reach, ang, 0.55, 0.2, y0 + H - 0.22, y0 + H - 0.05, C_LAMP, glowW(C_LAMP)); };
+    if (y0 < 0.3) knockable(x, z, y0, 0.2, post); else post(); // a lamp post gives way like the trees do, it does not stop the car
+    pools.push([x + nx * reach, z + nz * reach, H, y0]);
   };
   const coastal = (x, z) => z > 600;
   for (const e of edges) {
     const r = e.road, w = r.w, span = e.hi - e.lo; if (span < 14) continue;
-    const step = r.type === 'highway' ? 46 : r.type === 'avenue' ? 30 : 36;
+    { const p = rPoint(r, (e.lo + e.hi) / 2); seed = seedAt(p.x, p.z); }
+    const step = r.type === 'highway' ? 46 : r.type === 'avenue' ? 30 : r.type === 'circle' ? 24 : r.q === 'old' ? 26 : 36;
     let k = 0;
     for (let s = e.lo + 8; s < e.hi - 8; s += step, k++) {
-      const p = rPoint(r, s), nx = -p.tz, nz = p.tx;
+      const p = rPoint(r, s);
       const side = r.type === 'street' ? (k % 2 ? 1 : -1) : 0;
       for (const sd of side ? [side] : [1, -1]) {
-        const off = sd > 0 ? 0 : step / 2; const q = off ? rPoint(r, s + off) : p; if (s + off > e.hi - 8) continue;
+        const off = sd > 0 ? 0 : step / 2; const q = off ? rPoint(r, s + off) : p, nx = -q.tz, nz = q.tx; if (s + off > e.hi - 8) continue;
         if (inTunnel(q.x, q.z)) continue;
-        const y0 = r.hAt ? r.hAt(s + off) : 0, edge = y0 > 0.3 ? w / 2 - 0.2 : w / 2 + 1.1;
+        const y0 = r.hAt ? r.hAt(s + off) : 0, quay = r.q === 'kanal' && !r.hump && projectRoad(CANAL, q.x + nx * sd * 9, q.z + nz * sd * 9).d < 12, edge = quay ? CANAL.bank - CANAL.half - 0.2 : y0 > 0.3 ? w / 2 - 0.2 : w / 2 + 1.1; if (r.hump && y0 > 0) continue;
         const qx = q.x + nx * sd * edge, qz = q.z + nz * sd * edge;
-        lamp(qx, qz, -nx * sd, -nz * sd, r.type === 'highway' ? 9 : 7.4, r.type === 'street' ? 2.2 : 3.2, y0);
+        lamp(qx, qz, -nx * sd, -nz * sd, r.type === 'highway' ? 9 : 7.4, quay ? 4.4 : r.type === 'street' ? 2.2 : 3.2, y0);
       }
     }
     // greenery: palms on avenues, the boulevard and the shore, trees on residential streets
     const pz = rPoint(r, (e.lo + e.hi) / 2), mid = { x: pz.x, z: pz.z };
     const downtown = Math.abs(mid.x) < 400 && mid.z > -400 && mid.z < 300;
-    const isPalm = r.type !== 'street' || coastal(mid.x, mid.z) || mid.z > 300;
-    const gap = r.type === 'highway' ? (coastal(mid.x, mid.z) ? 14 : 0) : r.type === 'avenue' ? 30 : downtown ? 0 : 26;
+    const isPalm = !r.q && (r.type !== 'street' || coastal(mid.x, mid.z) || mid.z > 300);
+    const gap = r.q ? (r.q === 'kanal' ? 19 : 0) : r.type === 'highway' ? (coastal(mid.x, mid.z) ? 14 : 0) : r.type === 'avenue' ? 30 : downtown ? 0 : 26;
     if (gap) for (let s = e.lo + 12 + gap / 2; s < e.hi - 10; s += gap) {
       const p = rPoint(r, s), nx = -p.tz, nz = p.tx;
       for (const sd of [1, -1]) {
-        if (r.hAt && r.hAt(s) > 0.3) continue;
+        if (r.hAt && (r.hAt(s) > 0.3 || (r.hump && Math.abs(s - r.hump) < 16))) continue;
         const x = p.x + nx * sd * (w / 2 + 2.6), z = p.z + nz * sd * (w / 2 + 2.6);
+        if (r.q && projectRoad(CANAL, x, z).d < 11 && Math.round(s / gap) % 3) continue; // few trees on the narrow quay
         if (isPalm) palm(x, z); else tree(x, z);
       }
     }
     // bus shelters on the avenues: a glass back wall, a bench, a lit advert
-    if (r.type === 'avenue' && !r.hAt && !r.isle && span > 70 && rnd() < 0.55) {
+    if (r.type === 'avenue' && (!r.hAt || r.hump) && !r.isle && span > 70 && rnd() < 0.55) {
       const p = rPoint(r, e.lo + 42), sd = rnd() < 0.5 ? 1 : -1, nx = -p.tz * sd, nz = p.tx * sd, x = p.x + nx * (w / 2 + 3.2), z = p.z + nz * (w / 2 + 3.2), ang = Math.atan2(p.tz, p.tx), nc = pick(NEON);
       if (!nearSky(x, z, x, z, 13)) {
         const ch = chunkOf(x, z).city;
@@ -204,8 +219,8 @@ function buildWorld() {
   const sigHeads = [], C_SIG = lin('#111116');
   for (const n of nodes) {
     const rs = [...n.roads];
-    if (n.edges.length < 3 || rs.length !== 2 || rs.some((r) => r.closed || r.type === 'highway' || r.isBridge)) continue;
-    n.sig = { off: rnd() * 22 };
+    if (n.edges.length < 3 || rs.length !== 2 || rs.some((r) => r.closed || r.type === 'highway' || r.isBridge) || rs.every((r) => r.q === 'old')) continue;
+    seed = seedAt(n.x, n.z); n.sig = { off: rnd() * 22 };
     const [A, B] = rs, ta = rPoint(A, A.marks.find((m) => m.node === n).s), tb = rPoint(B, B.marks.find((m) => m.node === n).s);
     for (const [road, t, other] of [[A, ta, B], [B, tb, A]]) for (const sg of [1, -1]) {
       const dx = t.tx * sg, dz = t.tz * sg, rx = -dz, rz = dx;
@@ -219,6 +234,22 @@ function buildWorld() {
     }
   }
   mark();
+  // Build something with straight axes around (x, z), its front towards -z, then turn all of it (vertices, collision shapes,
+  // signs, lamp pools, map items, trees) so that the front looks along (fx, fz).
+  const turned = (x, z, fx, fz, build) => {
+    const ch = chunkOf(x, z), bufs = [ch.city, ch.city.tiers[0], ch.city.tiers[1]], v0 = bufs.map((b) => b.v), n0 = [signs.length, pools.length, mm.length, props.length];
+    spin = { ch, shapes: [] }; build(ch.city); const shapes = spin.shapes; spin = null;
+    const c = -fz, s = fx, X = (a, b) => x + c * (a - x) - s * (b - z), Z = (a, b) => z + s * (a - x) + c * (b - z);
+    bufs.forEach((b, k) => { for (let i = v0[k]; i < b.v; i++) { const p = i * 3, n = i * 4, a = b.p[p], d = b.p[p + 2], nx = b.n[n], nz = b.n[n + 2]; b.p[p] = X(a, d); b.p[p + 2] = Z(a, d); b.n[n] = Math.round(c * nx - s * nz); b.n[n + 2] = Math.round(s * nx + c * nz); } });
+    for (const g of signs.slice(n0[0])) { const a = g.x, d = g.z, tx = g.tx, tz = g.tz; g.x = X(a, d); g.z = Z(a, d); g.tx = c * tx - s * tz; g.tz = s * tx + c * tz; }
+    for (const g of pools.slice(n0[1])) { const a = g[0], d = g[1]; g[0] = X(a, d); g[1] = Z(a, d); }
+    for (const m of mm.slice(n0[2])) m.poly = [[m.x0, m.z0], [m.x1, m.z0], [m.x1, m.z1], [m.x0, m.z1]].map(([a, d]) => [X(a, d), Z(a, d)]);
+    for (const g of props.slice(n0[3])) { const a = g.x, d = g.z; g.x = X(a, d); g.z = Z(a, d); }
+    for (const q of shapes) {
+      if (q.t) { const a = q.x, d = q.z; q.x = X(a, d); q.z = Z(a, d); addShape(q); }
+      else addShape(boxShape(X((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2), Z((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2), c, s, (q.x1 - q.x0) / 2, (q.z1 - q.z0) / 2));
+    }
+  };
   // --- blocks: sidewalk slabs and a different building on every lot ---
   // Each lot picks a building type by district (towers, shop rows, restaurants and cafes with terraces,
   // houses, apartments, hotels, fuel stations, car parks, cinemas, columned halls, warehouses, tank farms,
@@ -230,7 +261,10 @@ function buildWorld() {
     west: ['#b0603c', '#7a4aa0', '#3a8098', '#a08a40', '#943a5e', '#5a8a5a', '#a04a32', '#c09060', '#6a4a3a', '#2e6a6a'],
     north: ['#5a78a0', '#7a5a9a', '#4a8a68', '#9a5a5a', '#8a8a5a', '#b8a888', '#8a6a5a', '#6a7a8a'],
     shore: ['#c0784e', '#3a9a9a', '#b04a80', '#6a90b0', '#a09a50', '#8a5ab0', '#d8c8a8', '#e0a070', '#58a888'],
-    harbor: ['#5a6070', '#806048', '#4a6a80', '#707070', '#3a5a50', '#8a4a3a']
+    harbor: ['#5a6070', '#806048', '#4a6a80', '#707070', '#3a5a50', '#8a4a3a'],
+    bozor: ['#c8553a', '#d08a2e', '#2a8f86', '#a83a6a', '#5a4aa8', '#c9a04a', '#3a7a4a', '#b8452a'],
+    old: ['#cbb48a', '#d8c6a0', '#c49a6c', '#b88a6a', '#d0b8a8', '#a8785a'],
+    kanal: ['#d88a7a', '#e0b070', '#7ab0a8', '#8aa0c8', '#d8c8a0', '#c87a90', '#90b888', '#e8d8c0']
   };
   const C_UNIT = lin('#3a3c46'), C_UNIT2 = lin('#4a4d58'), SHOPGLOW = lin('#ffd9a8');
   const GLOWS = [SHOPGLOW, SHOPGLOW, lin('#fff0d0'), lin('#cfe8ff'), lin('#ffc0e0')];
@@ -623,7 +657,8 @@ function buildWorld() {
   const inSpecial = (x, z) => SPECIALS.find((s) => x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1);
   for (let i = 0; i < XL.length - 1; i++) for (let j = 0; j < ZB.length - 1; j++) {
     const X0 = XL[i], X1 = XL[i + 1], Z0 = ZB[j], Z1 = ZB[j + 1];
-    if (inSpecial((X0 + X1) / 2, (Z0 + Z1) / 2)) continue;
+    if (inSpecial((X0 + X1) / 2, (Z0 + Z1) / 2) || quarterAt((X0 + X1) / 2, (Z0 + Z1) / 2)) continue;
+    seed = seedAt(X0 + 1, Z0 + 1);
     const open = { w: gapAt('x', X0, Z0, Z1), e: gapAt('x', X1, Z0, Z1), n: gapAt('z', Z0, X0, X1), s: gapAt('z', Z1, X0, X1) };
     const b = { x0: X0 + (open.w ? 0 : halfX(X0)), x1: X1 - (open.e ? 0 : halfX(X1)), z0: Z0 + (open.n ? 0 : halfZ(Z0)), z1: Z1 - (open.s ? 0 : halfZ(Z1)), open };
     b.cx = (b.x0 + b.x1) / 2; b.cz = (b.z0 + b.z1) / 2;
@@ -663,6 +698,7 @@ function buildWorld() {
 
   // --- landmarks that take a whole superblock ---
   for (const s of SPECIALS) {
+    seed = seedAt(s.x0 + 2, s.z0 + 2);
     const x0 = s.x0 + halfX(s.x0), x1 = s.x1 - halfX(s.x1), z0 = s.z0 + halfZ(s.z0), z1 = s.z1 - halfZ(s.z1), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ch = chunkOf(cx, cz).city;
     if (s.k === 'park') { // Central Park with the Neon Bay Museum on its north side
       ch.box(x0, z0, x1, z1, 0, 0.16, C_SLAB, W0, C_GRASS, 0, 0, true); mm.push({ k: 'park', x0, z0, x1, z1 });
@@ -708,6 +744,9 @@ function buildWorld() {
     }
   }
   world.kinds = count;
+  buildQuarters({ roads, nodes, edges, group, mm, signs, pools, turned, chunkOf, rect, circ, addShape, solid, knockable, palm, tree, globe, bulbs, table, planter, fountain, prism, gable, neonEdges, roofRim, roofUnits, panel, awning, signOn, shopfront, carPark, parked, bx, bp, pt, fr, faceOf, pick, dim, glowW, mkStyle, SI, NEON, AWN, ROOF_COL, TINTS, POOL, FACADE, CARCOL,
+    kinds: { tower, hotel, shops, eatery, apart, cinema, garage, hall, plaza, gas }, C: { slab: C_SLAB, roof: C_ROOF, lot: C_LOT, stone: C_STONE, wood: C_WOOD, dark: C_DARK, white: C_WHITE, unit: C_UNIT, unit2: C_UNIT2, pole: C_POLE, lamp: C_LAMP, shop: SHOPGLOW, water: C_WATER, grass: C_GRASS, red: RED0 }, W0, Z4 });
+  seed = 46311498; // the coast, the island and the mountains keep the shape they have always had
 
   mark();
   // --- harbor pier with gantry cranes, beach palms ---
@@ -853,7 +892,7 @@ function buildWorld() {
   // --- meshes ---
   const cityMat = cityMaterial(windowData());
   const roadMat = new THREE.MeshStandardMaterial({ map: roadAtlas(), roughness: 0.78, metalness: 0.0, envMapIntensity: 0.8 });
-  roadMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = diffuseColor.rgb * 0.8 + 0.13;'); }; // the atlas is painted very dark; lift it so the street reads against the kerbs
+  roadMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = diffuseColor.rgb * 0.8 + 0.13;'); glowRoad(sh); }; // the atlas is painted very dark; lift it so the street reads against the kerbs
   finishHill(cityMat, group);
   const cmeshes = [];
   for (const c of chunks.values()) {
@@ -864,6 +903,7 @@ function buildWorld() {
     if (c.road.v) g.add(c.road.mesh(roadMat, false));
     group.add(g); cmeshes.push(g);
   }
+  { const geos = []; for (const g of cmeshes) for (const m of g.children) if (m.material === cityMat) geos.push(m.geometry); buildGlow(geos, pools); wakeStreets(roads); }
   mark();
   // pools of lamp light on the road: one additive mesh for the whole map
   const pb = new GeoBuf();
@@ -871,7 +911,7 @@ function buildWorld() {
   const poolMesh = pb.mesh(new THREE.MeshBasicMaterial({ map: radialTex('rgba(255,190,120,0.12)', 'rgba(255,170,90,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true }), false);
   poolMesh.renderOrder = 2; group.add(poolMesh);
   // land, beach, sea
-  const land = new THREE.Mesh(new THREE.PlaneGeometry(4000, 2700), new THREE.MeshStandardMaterial({ color: '#101117', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }));
+  const land = new THREE.Mesh(landGeo(4000, 2700, 705 - 1350), new THREE.MeshStandardMaterial({ color: '#101117', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 }));
   land.rotation.x = -Math.PI / 2; land.position.set(0, 0, 705 - 1350); group.add(land);
   const beach = new THREE.Mesh(new THREE.PlaneGeometry(2000, 55), new THREE.MeshStandardMaterial({ color: '#4a3b36', roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
   beach.rotation.x = -Math.PI / 2; beach.position.set(0, 0.02, 677.5); group.add(beach);
@@ -968,6 +1008,7 @@ function buildWorld() {
   const env = pmrem.fromScene(es, 0.03).texture;
   mark();
 
+  quarterWater(group, sea.material);
   Object.assign(world, { built: true, roads, nodes, edges, group, far, env, cmeshes, hash, HC, mm, props, fog: new THREE.Fog('#c79c96', 70, 620), bg: new THREE.Color('#c79c96'), roadMat, cityMat, sigHeads, sigMesh, beamPivot, seaMat: sea.material, cloudMat, skyParts });
   joinMoonRoad(); joinPass();
   drawWorldMap(); mark();

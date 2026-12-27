@@ -1,6 +1,6 @@
 /* ---- event state ---- */
 const ev = { active: null, phase: '', t: 0, cps: null, pts: null, next: 0, lap: 1, laps: 1, time: 0, racers: [], finished: [], score: 0, lastCp: null, gates: [], prompt: null };
-function bestKey(id) { return 'raven-rs-ev-' + id; }
+function bestKey(id) { return 'raven-rs-ev-' + evVer(id); }
 function placeAtCheckpoint(cp) {
   const sn = snapToRoad(cp.x, cp.z, Math.atan2(cp.tz, cp.tx)), p = lanePose(sn.e, sn.dir, laneOff(sn.e.type, 0), sn.s);
   Object.assign(roam, { x: p.x, z: p.z, h: Math.atan2(p.tz, p.tx), vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, gear: 1, steer: 0 });
@@ -192,6 +192,8 @@ function markerHud(dt) {
     for (const m of markers) {
       const d = Math.hypot(m.x - R.x, m.z - R.z);
       placeTag(m.tag, m.x, m.y + 6, m.z, 320);
+      const near = Math.hypot(m.x - camera.position.x, m.z - camera.position.z), o = 0.6 * smooth01((near - 5) / 14); // the column of light thins out as the camera comes up to it, so it never fills the picture
+      if (m.group.children[0].material.opacity !== o) { m.group.children[0].material.opacity = o; m.group.children[1].material.opacity = 0.25 + 0.65 * o; }
       if (d < 8 && Math.abs(m.y - R.y) < 3 && sp < 9) pr = { marker: m, text: JOB_MARKERS[m.def.type] ? JOB_MARKERS[m.def.type]() : TYPE_LABEL[m.def.type] + ': ' + m.def.name + (m.def.type === 'sprint' || m.def.type === 'circuit' ? ' · 3 rivals' : '') };
     }
     if (!pr && sp < 14) for (const p of net.players.values()) if (p.remote && p.rig && p.rig.visible && p.x !== undefined && Math.hypot(p.x - R.x, p.z - R.z) < 16 && Math.abs((p.y || 0) - R.y) < 3) { pr = { player: p, text: 'Challenge ' + p.name + ' · drag or street race' }; break; }

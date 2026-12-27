@@ -10,7 +10,7 @@ function renderRoamPicker(p, head, left) {
   hm.append(el('span', 'ro-hint', 'Handling:'));
   for (const [id, H] of Object.entries(HANDLING)) hm.append(skewBtn(H.label, id === handling ? 'primary' : '', () => { setHandling(id, true); render(); }));
   const h = el('div', 'form');
-  h.append(el('span', 'ro-hint', 'W/↑ gas · S/↓ brake & reverse · A D/← → steer · Space handbrake · Shift nitro · E start event / challenge · G say Rahmat to a nearby driver · M map & GPS · H handling · T rain · P photo · C camera · R back on road · Enter chat · Esc garage'));
+  h.append(el('span', 'ro-hint', 'W/↑ gas · S/↓ brake & reverse · A D/← → steer · Space handbrake · Shift nitro · E start event / challenge · G say Rahmat to a nearby driver · M map & GPS · H handling · V car sound · T rain · P photo · C camera · R back on road · Enter chat · Esc garage'));
   p.append(f, hm, h);
 }
 

@@ -25,7 +25,7 @@ function jobPin(color) {
 }
 // a crossing on a plain city street between minD and maxD metres from (x, z): no highways, ramps, bridges or skyway
 function jobPickNode(x, z, minD, maxD) {
-  const ok = world.nodes.filter((n) => { const d = Math.hypot(n.x - x, n.z - z); return d > minD && d < maxD && n.z < 620 && ![...n.roads].some((r) => r.type === 'highway' || r.hAt || r.isBridge || r.sky); });
+  const ok = world.nodes.filter((n) => { const d = Math.hypot(n.x - x, n.z - z); return d > minD && d < maxD && n.z < 620 && ![...n.roads].some((r) => r.type === 'highway' || (r.hAt && !r.hump) || r.isBridge || r.sky); });
   return ok[Math.floor(Math.random() * ok.length)] || null;
 }
 // the HUD line at the top: shared with events, which take it over while they run

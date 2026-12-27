@@ -4,7 +4,7 @@
    there is always someone your own speed to race. Online 1v1 races have no ghost. */
 const EV_GHOST_DT = 0.1;
 const evGhost = { rec: null, data: null, rig: null, rigKey: '', j: 0, delta: null };
-const evGhostKey = (id) => 'evGhost-' + id;
+const evGhostKey = (id) => 'evGhost-' + evVer(id);
 function evGhostLoad(id) {
   try { const g = JSON.parse(store.get(evGhostKey(id), 'null')); return g && Array.isArray(g.d) && g.d.length >= 8 ? g : null; } catch (e) { return null; }
 }

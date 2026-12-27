@@ -1,8 +1,9 @@
-/* ---- dusk over the city, night over the island ----
-   How dark it is depends only on where you are (0 on the mainland, 1 on the island), so it needs no clock, works the
-   same online and turns while you fly over the Moon Gate's gap or cross the Harbor Bridge. */
+/* ---- night over the bay ----
+   How dark it is depends only on where you are (the last glow of the sunset is left over the city, full night on the
+   island), so it needs no clock, works the same online and turns while you fly over the Moon Gate's gap or cross the
+   Harbor Bridge. */
 const night = { n: -1, base: null, beam: -1 };
-const nightAt = (z) => smooth01((z - 890) / 190);
+const CITY_NIGHT = 0.86, nightAt = (z) => CITY_NIGHT + (1 - CITY_NIGHT) * smooth01((z - 890) / 190);
 function nightBase() { // the dusk values everything is mixed from
   const b = { far: [], lights: [] };
   world.far.traverse((o) => { if (o.material && o.material.color && o.geometry.type !== 'CircleGeometry') b.far.push([o.material, o.material.color.clone()]); }); // the moon keeps its light
@@ -19,6 +20,7 @@ function setNight(n) {
   for (const [l, i, c] of b.lights) { l.intensity = i * (1 - (l.isDirectionalLight ? 0.94 : 0.8) * Math.max(n, s) + 1.1 * fl); l.color.copy(c).lerp(NIGHT_LIGHT, n * 0.7); }
   W.fog.color.copy(DRY_FOG).lerp(WET_FOG, w).lerp(NIGHT_FOG, n).lerp(STORM_FOG, s).lerp(FLASH_FOG, fl * 0.7); W.bg.copy(W.fog.color);
   W.fog.near = mix(70 - 40 * w + (120 - 90 * w) * n, 12, s); LOD.far0 = mix(620 - 200 * w + (260 - 130 * w) * n, 330, s); W.fog.far = LOD.far0;
+  glowU.glowK.value = n * (1 - 0.25 * s); glowU.glowShine.value = 0.34 + 0.9 * w;
   W.roadMat.roughness = 0.78 - 0.58 * w; W.roadMat.metalness = 0.35 * w;
   W.roadMat.envMapIntensity = (0.8 + 0.45 * w) * (1 - 0.8 * n); W.cityMat.envMapIntensity = b.cityEnv * (1 - 0.9 * n); W.seaMat.envMapIntensity = b.seaEnv * (1 - 0.82 * n); W.cloudMat.emissiveIntensity = mix(b.cloud * (1 - 0.8 * n), 0.15, s) + 2 * fl;
   W.hill.slope.material.color.setRGB(mix(1.5 - 0.5 * n, 0.62, s) + 2.6 * fl, mix(1.25 - 0.25 * n, 0.66, s) + 3 * fl, mix(1.35 - 0.35 * n, 0.8, s) + 4 * fl); W.hill.glow.material.opacity = (0.25 + 0.75 * n) * (1 - 0.38 * w * n);

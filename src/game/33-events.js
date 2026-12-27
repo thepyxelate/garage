@@ -1,8 +1,10 @@
 /* ---- events: glowing markers around the city ---- */
+// v: the version of the course; a best time and its ghost belong to one version
+const evVer = (id) => { const d = EVENTS.find((e) => e.id === id); return d && d.v ? id + '-' + d.v : id; };
 const EVENTS = [
-  { id: 'dash', type: 'sprint', name: 'Downtown Dash', from: [-400, 300], to: [400, -400], color: '#ffb547' },
+  { id: 'dash', v: 2, type: 'sprint', name: 'Downtown Dash', from: [-400, 300], to: [400, -400], color: '#ffb547' },
   { id: 'coast', type: 'sprint', name: 'Coast Run to the Island', from: [-800, 640], to: [-200, 1100], color: '#ffb547' },
-  { id: 'harbor', type: 'sprint', name: 'Harbor Run', from: [0, -400], to: [800, 560], color: '#ffb547' },
+  { id: 'harbor', v: 2, type: 'sprint', name: 'Harbor Run', from: [0, -366], to: [800, 560], color: '#ffb547' },
   { id: 'loop', type: 'circuit', name: 'Neon Loop', corners: [[-300, -300], [300, -300], [300, 200], [-300, 200]], laps: 2, color: '#2ee6d6' },
   { id: 'ring', type: 'circuit', name: 'Ring Highway', ring: true, laps: 1, color: '#2ee6d6' },
   { id: 'hill', type: 'drift', name: 'Lantern Hill Drift', road: MOON.road, at: MOON.DECK + HILL.CREST + 36, to: MOON.DECK + HILL.FOOT - 14, time: 90, color: '#ff3da8' },
