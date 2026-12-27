@@ -1,6 +1,7 @@
 /* ---- textures and materials ---- */
+const ATLAS_ROWS = 13;
 function roadAtlas() {
-  const W = 256, H = 2560, c = mkCanvas(W, H), g = c.getContext('2d');
+  const W = 256, H = ATLAS_ROWS * 256, c = mkCanvas(W, H), g = c.getContext('2d');
   g.fillStyle = '#18181e'; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 48000; i++) { const v = 16 + rnd() * 22 | 0; g.fillStyle = `rgba(${v},${v},${v + 5},0.6)`; g.fillRect(rnd() * W, rnd() * H, 1.6, 1.6); }
   const line = (r, w, p, th, col, dash) => {
@@ -40,10 +41,17 @@ function roadAtlas() {
   // 9: shore street: warm, sun-bleached asphalt
   g.fillStyle = '#2b221e'; g.fillRect(0, 9 * 256, W, 256); speck(9, 6000, 30, 58, 8, 2, 0);
   line(9, 11, -5.1, 0.15, Wt); line(9, 11, 5.1, 0.15, Wt); line(9, 11, 0, 0.14, Wt, [[0, 3], [8, 11]]);
+  // 10: the roundabout: two lanes the same way
+  line(10, 12, -5.6, 0.18, Wt); line(10, 12, 5.6, 0.18, Wt); line(10, 12, 0, 0.14, Wt, [[0, 3], [8, 11]]);
+  // 11: the bazaar's brick paving, laid in a herringbone of short courses; 12: large worn flagstones
+  g.fillStyle = '#100907'; g.fillRect(0, 11 * 256, W, 256);
+  for (let y = 0; y < 256; y += 16) for (let x = 0; x < W; x += 16) for (let k = 0; k < 4; k++) { const v = rnd() * 22 | 0, r = (x + y) / 16 % 2; g.fillStyle = `rgb(${50 + v},${27 + v * 0.7 | 0},${20 + v * 0.6 | 0})`; if (r) g.fillRect(x + 0.6, 11 * 256 + y + k * 4 + 0.5, 14.8, 3); else g.fillRect(x + k * 4 + 0.5, 11 * 256 + y + 0.6, 3, 14.8); }
+  g.fillStyle = '#0e0d0c'; g.fillRect(0, 12 * 256, W, 256);
+  for (let y = 0; y < 256; y += 32) for (let x = (y / 32 % 2) * -20; x < W; x += 40) { const v = 34 + rnd() * 20 | 0; g.fillStyle = `rgb(${v + 5},${v + 2},${v - 2})`; g.fillRect(x + 1, 12 * 256 + y + 1, 38, 30); if (rnd() < 0.5) { g.fillStyle = 'rgba(0,0,0,0.14)'; g.fillRect(x + 4 + rnd() * 20, 12 * 256 + y + 4 + rnd() * 14, 6 + rnd() * 10, 2 + rnd() * 6); } }
   const t = canvasTex(c); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
   t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t;
 }
-const rowV = (row, t) => (row * 256 + 8 + t * 240) / 2560;
+const rowV = (row, t) => (row * 256 + 8 + t * 240) / (ATLAS_ROWS * 256);
 // window mask: alpha = window shape, red = per-window random (who has the light on), green = brightness
 function windowData() {
   const N = 256, d = new Uint8Array(N * N * 4);
@@ -62,10 +70,11 @@ function windowData() {
 function cityMaterial(winTex) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02, emissive: '#ffffff', emissiveMap: winTex, side: THREE.DoubleSide, envMapIntensity: 0.9 });
   m.onBeforeCompile = (sh) => {
+    glowVert(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 win;\nvarying vec4 vWin;\nvarying vec3 vFx;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvWin = win;\nvFx = vec3( abs( normal.x ), position.y, normal.y );');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', [
-      '#include <common>', 'varying vec4 vWin;', 'varying vec3 vFx;',
+      '#include <common>', GLOW_FN, 'varying vec4 vWin;', 'varying vec3 vFx;',
       'float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }'
     ].join('\n')).replace('#include <color_fragment>', [
       '#include <color_fragment>',
@@ -118,9 +127,9 @@ function cityMaterial(winTex) {
       '  diffuseColor.rgb = mix( vec3( 0.2, 0.22, 0.25 ), vec3( 0.05 ), frame );',
       '  roughnessFactor = mix( 0.1, 0.5, frame ); metalnessFactor = mix( 0.6, 0.3, frame );',
       '  totalEmissiveRadiance = vWin.rgb * ( 0.75 + 0.9 * smoothstep( 0.0, 2.6, q.y ) ) * mix( 1.0, 0.3, shelf ) * ( 1.0 - frame );',
-      '}'
+      '}', glowWall
     ].join('\n'));
   };
-  m.customProgramCacheKey = () => 'raven-city-8';
+  m.customProgramCacheKey = () => 'raven-city-9';
   return m;
 }

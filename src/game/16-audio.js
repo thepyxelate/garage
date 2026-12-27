@@ -1,5 +1,9 @@
 /* ---- engine sound: a synth voice per car, with turbo spool and flutter ---- */
 let audio = null, soundOn = store.get('sound', 'on') !== 'off';
+// loudness of the car in the city, 0 to 1 (V key). Hours of driving need a calmer car than a ten second drag race, so there
+// the engine is played softer, lower and without its sharp top (c.soft in audioUpdate)
+let carVol = clampVol(store.get('carVol', 0.6));
+function clampVol(v) { v = +v; return v >= 0 && v <= 1 ? v : 0.6; }
 import { ENGINE_VOICE, engineWave, softClip } from '../audio/voices.js';
 const voiceOf = (id) => ENGINE_VOICE[id] || ENGINE_VOICE[baseOf(id)] || ENGINE_VOICE.raven;
 // Recorded engine: loops cut from a real acceleration ramp, a deceleration ramp and an idle take, one every 250-500 rpm.
@@ -27,7 +31,9 @@ function audioStart(testCtx) {
     const ctx = testCtx || new (window.AudioContext || window.webkitAudioContext)();
     const V = voiceOf(cfg.model);
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.12;
-    const out = ctx.createGain(); out.gain.value = 1.3; out.connect(comp); comp.connect(ctx.destination);
+    const out = ctx.createGain(); out.gain.value = 1.3; out.connect(comp);
+    // warm: a gentle low-pass over the whole car. Fully open in a race, closed to about 2 kHz in the city
+    const warm = ctx.createBiquadFilter(); warm.type = 'lowpass'; warm.frequency.value = 18000; warm.Q.value = 0.4; comp.connect(warm); warm.connect(ctx.destination);
     const fx = ctx.createGain(); fx.gain.value = 1; fx.connect(ctx.destination); // turbo effects skip the engine compressor so they cut through
     if (!testCtx && ctx.state === 'suspended') ctx.resume().catch(() => {});
     loadFlutter(ctx);
@@ -78,7 +84,7 @@ function audioStart(testCtx) {
     const sqn = noise(); sqn.connect(sq1); sqn.connect(sq2); sq1.connect(sqG); sq2.connect(sq2g); sq2g.connect(sqG); sqG.connect(fx);
     const whine = OSC('triangle', 400), whineG = GN(0); whine.connect(whineG); whineG.connect(out);
     const addCore = (sm) => { if (!audio || audio.ctx !== ctx || audio.lOn.loops.length) return; const t0 = ctx.currentTime + 0.03; audio.lOn = layer(sm.on, t0); audio.lOff = layer(sm.off, t0); };
-    audio = { ctx, out, comp, fx, nb, V, lOn, lOff, addCore, g, so1, so2, slp, synG, hs, hsBase: exHigh - (cfg.turbo !== 'none' ? 2 : 0), lopeO, lopeD, firing, rbp, rg, ibp, ig, wh, whg, thf, thg, hg, windF, windG, roadG, sq1, sq2, sqG, whine, whineG, spool: 0, lim: 0, popT: 0, duckT: 0, flut: null, jit: 0, sq: 0, prevVol: 0 };
+    audio = { ctx, out, comp, warm, fx, nb, V, lOn, lOff, addCore, g, so1, so2, slp, synG, hs, hsBase: exHigh - (cfg.turbo !== 'none' ? 2 : 0), lopeO, lopeD, firing, rbp, rg, ibp, ig, wh, whg, thf, thg, hg, windF, windG, roadG, sq1, sq2, sqG, whine, whineG, spool: 0, lim: 0, popT: 0, duckT: 0, flut: null, jit: 0, sq: 0, prevVol: 0 };
   } catch (e) { audio = null; }
 }
 // c: { ph, rpm, thr, shiftT, launched, blown, nosT } plus optional v (m/s) and slide (0..1, tyres letting go)
@@ -86,6 +92,7 @@ function audioUpdate(c, dt = 1 / 60) {
   if (!audio) return;
   const a = audio, t = a.ctx.currentTime, p = c.ph, V = a.V, u = Math.min(1.02, c.rpm / p.redline);
   const S = (prm, v, tc) => { if (Number.isFinite(v)) prm.setTargetAtTime(v, t, tc); };
+  const soft = c.soft ? 1 : 0, q = soft ? carVol : 1; S(a.warm.frequency, soft ? 1300 + 1100 * u * c.thr : 18000, 0.12);
   // no engine holds a perfectly steady speed: the pitch wanders a little, most at idle
   a.jit += ((Math.random() - 0.5) * 0.02 * (V.rough / 0.07) - a.jit) * Math.min(1, dt * 5);
   const cyc = Math.max(7, c.rpm / 120) * (1 + a.jit * Math.max(0.15, 1.1 - u * 1.4)), fire = cyc * V.cyl;
@@ -93,7 +100,7 @@ function audioUpdate(c, dt = 1 / 60) {
   const vol = c.shiftT > 0 || c.blown ? 0 : c.thr, load = vol * (c.launched ? 1 : 0.3);
   S(a.firing.frequency, fire, 0.015);
   // synth layer and idle lope follow the cycle frequency; the synth gets louder on throttle
-  S(a.so1.frequency, cyc, 0.015); S(a.so2.frequency, cyc * V.det, 0.015);
+  S(a.so1.frequency, cyc, 0.015); S(a.so2.frequency, cyc * (soft ? 1 + (V.det - 1) * 0.4 : V.det), 0.015); // less beating between the two
   S(a.slp.frequency, 900 + u * 4500 + vol * 800, 0.04);
   S(a.synG.gain, V.syn * (0.55 + 0.45 * vol), 0.03);
   S(a.lopeO.frequency, cyc, 0.02);
@@ -110,11 +117,11 @@ function audioUpdate(c, dt = 1 / 60) {
   }
   S(a.rbp.frequency, Math.min(6000, fire * 3.2), 0.03); S(a.ibp.frequency, V.hi[0] * (0.45 + 0.75 * u), 0.05);
   // rev limiter: the ignition cuts in and out
-  a.lim = c.rpm >= p.redline - 170 && c.thr > 0.5 ? (a.lim + 1) % 4 : 0;
+  a.lim = !soft && c.rpm >= p.redline - 170 && c.thr > 0.5 ? (a.lim + 1) % 4 : 0;
   const cut = (a.lim >= 2 ? 0.35 : 1) * (t < a.duckT ? 0.4 : 1); // duck under the turbo flutter
-  S(a.g.gain, c.blown ? 0 : (0.1 + vol * 0.17 + u * 0.09) * cut, 0.025);
-  S(a.rg.gain, c.blown ? 0 : (0.002 + vol * 0.009 + (1 - vol) * u * 0.004) * cut * (cfg.exhaust === 'single' ? 0.8 : 1.1), 0.03);
-  S(a.ig.gain, c.blown ? 0 : vol * (0.25 + 0.75 * u) * 0.009 * cut, 0.04);
+  S(a.g.gain, c.blown ? 0 : soft ? (0.07 + vol * 0.07 + u * 0.03) * cut * q : (0.1 + vol * 0.17 + u * 0.09) * cut, soft ? 0.07 : 0.025);
+  S(a.rg.gain, c.blown ? 0 : (0.002 + vol * 0.009 + (1 - vol) * u * 0.004) * cut * (cfg.exhaust === 'single' ? 0.8 : 1.1) * (soft ? 0.5 * q : 1), 0.03);
+  S(a.ig.gain, c.blown ? 0 : vol * (0.25 + 0.75 * u) * 0.009 * cut * (soft ? 0.4 * q : 1), 0.04);
   // turbo spool lags behind the throttle; a big turbo comes on later and harder
   const big = cfg.turbo === 'big', turbo = cfg.turbo !== 'none';
   const target = turbo ? load * Math.max(0, Math.min(1, (u - (big ? 0.42 : 0.3)) / 0.45)) : 0;
@@ -122,22 +129,23 @@ function audioUpdate(c, dt = 1 / 60) {
   a.prevVol = vol;
   a.spool += (target - a.spool) * Math.min(1, dt * (target > a.spool ? (big ? 1.6 : 2.6) : 9));
   S(a.wh.frequency, V.tw[0] + a.spool * V.tw[1] * (big ? 0.8 : 1), 0.05);
-  S(a.whg.gain, a.spool * (big ? 0.045 : 0.035) * V.tw[2], 0.05);
-  S(a.thg.gain, a.spool * (big ? 0.05 : 0.035), 0.05);
-  S(a.hg.gain, c.nosT > 0 ? 0.045 : 0, 0.05);
+  S(a.whg.gain, a.spool * (big ? 0.045 : 0.035) * V.tw[2] * (soft ? 0.12 * q : 1), 0.05);
+  S(a.thg.gain, a.spool * (big ? 0.05 : 0.035) * (soft ? 0.35 * q : 1), 0.05);
+  S(a.hg.gain, c.nosT > 0 ? 0.045 * q : 0, 0.05);
   if (a.flut && vol > 0.5 && t - a.flut.t0 > 0.55 && !a.flut.fading) { a.flut.fading = true; a.flut.g.gain.setTargetAtTime(0, t, 0.22); }
   // wind and road noise grow with speed; tyres howl when they slide
   const v = Math.abs(c.v || 0), sl = clamp(c.slide !== undefined ? c.slide : c.spin ? 0.7 : 0, 0, 1);
-  S(a.windF.frequency, 420 + v * 16, 0.1); S(a.windG.gain, Math.min(0.06, v * v / 3600 * 0.06), 0.1);
-  S(a.roadG.gain, Math.min(1, v / 35) * 0.03, 0.1);
+  S(a.windF.frequency, 420 + v * 16, 0.1); S(a.windG.gain, Math.min(0.06, v * v / 3600 * 0.06) * (soft ? 1.5 * q : 1), 0.1);
+  S(a.roadG.gain, Math.min(1, v / 35) * 0.03 * (soft ? 1.3 * q : 1), 0.1);
   a.sq += (sl - a.sq) * Math.min(1, dt * (sl > a.sq ? 12 : 6));
-  S(a.sq1.frequency, 860 + a.sq * 240 + Math.min(v, 40) * 4, 0.05); S(a.sq2.frequency, (860 + a.sq * 240 + Math.min(v, 40) * 4) * 1.52, 0.05);
-  S(a.sqG.gain, a.sq * a.sq * 0.11, 0.03);
-  S(a.whine.frequency, clamp(v * 42, 180, 4200), 0.04); S(a.whineG.gain, cfg.gearbox === 'race' ? Math.min(1, v / 18) * (0.3 + 0.7 * vol) * 0.006 : 0, 0.05);
+  // (in the city a low, broad scrub instead of the shriek)
+  const sf = soft ? 420 + a.sq * 120 + Math.min(v, 40) * 2 : 860 + a.sq * 240 + Math.min(v, 40) * 4; S(a.sq1.frequency, sf, 0.05); S(a.sq2.frequency, sf * 1.52, 0.05); S(a.sq1.Q, soft ? 2.5 : 16, 0.1); S(a.sq2.Q, soft ? 3 : 20, 0.1);
+  S(a.sqG.gain, a.sq * a.sq * (soft ? 0.035 * q : 0.11), soft ? 0.08 : 0.03);
+  S(a.whine.frequency, clamp(v * 42, 180, 4200), 0.04); S(a.whineG.gain, cfg.gearbox === 'race' ? Math.min(1, v / 18) * (0.3 + 0.7 * vol) * (soft ? 0 : 0.006) : 0, 0.05);
   // lift-off crackle from the exhaust
   a.popT -= dt;
   const P = V.pop;
-  if (c.launched && c.thr < 0.15 && c.shiftT <= 0 && u > 0.5 && a.popT <= 0 && Math.random() < P[0] * (cfg.ecu === 'high' ? 1.5 : 1)) {
+  if (c.launched && c.thr < 0.15 && c.shiftT <= 0 && u > 0.5 && a.popT <= 0 && Math.random() < P[0] * (cfg.ecu === 'high' ? 1.5 : 1) * (soft ? 0.12 : 1)) {
     a.popT = 0.06 + (P[3] - 1) * 0.05;
     for (let i = 0; i < P[3]; i++) pop((0.06 + Math.random() * 0.05) * P[2], P[1] * (0.8 + Math.random() * 0.4), i * (0.03 + Math.random() * 0.03));
   }
@@ -151,7 +159,7 @@ function burst(at, dur, f, q, vol, fEnd, dest) {
   src.connect(bp); bp.connect(g); g.connect(dest || out); src.start(at, Math.random() * 0.8); src.stop(at + dur + 0.02);
 }
 function pop(vol, f, delay = 0) {
-  if (!audio) return;
+  if (!audio) return; if (roam.active) { vol *= 0.6 * carVol; f = Math.min(f || 600, 600); }
   try { burst(audio.ctx.currentTime + delay, 0.045, f || 700 + Math.random() * 500, 0.8, vol); } catch (e) { /* audio is optional */ }
 }
 // "tsu-tu-tu-tu": boost dumps with a hiss, then the compressor surges and flutters out
@@ -189,7 +197,7 @@ function flutter(shift) {
     const { ctx, fx } = audio, t = ctx.currentTime, sp = audio.spool, big = cfg.turbo === 'big';
     if (sp < 0.25 || t < (audio.flutNext || 0)) return;
     audio.flutNext = t + (shift ? 0.9 : 1.8) + Math.random() * 1.2;
-    const s = Math.min(1, 0.3 + sp * 0.8) * (big ? 1 : 0.75);
+    const s = Math.min(1, 0.3 + sp * 0.8) * (big ? 1 : 0.75) * (roam.active ? 0.45 * carVol : 1);
     if (audio.flut) { try { audio.flut.g.gain.setTargetAtTime(0, t, 0.03); audio.flut.src.stop(t + 0.15); } catch (e) { /* already ended */ } audio.flut = null; }
     if (mode === 'flutter' && !shift && sp > 0.55 && !flutterBuf) flutterSynth(t, s); // clip not decoded yet
     else if (mode === 'flutter' && !shift && sp > 0.55) {

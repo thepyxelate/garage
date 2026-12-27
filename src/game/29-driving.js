@@ -9,27 +9,51 @@ const RKEYS = { ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S
 // little, which is what makes a slide progressive instead of the car turning as if on rails.
 const DRIFT_GRIP = 0.62, SPIN_DAMP = 3.5;
 // Handling modes. Realistic is the original model. Balanced keeps the physics but gives more steering lock at speed,
-// less artificial yaw damping and a lighter car to turn. Arcade also pulls the car's rotation toward where the wheels
-// point and soaks up sideways sliding (except on the handbrake), so the car goes where you steer.
+// less artificial yaw damping and a lighter car to turn. Arcade has a sideways model of its own (arcadeTurn): the keys ask
+// for a turn, the car makes it, and it slides only when you want it to.
 //   lock: steering lock = lock[0] + lock[1] / (1 + (speed / lock[2])^2)   damp: extra yaw damping per second
 //   iz: turning inertia factor   follow: how much the wheels self-align with a slide [steering, not steering]
-//   rate: steering speed [steering, centring]   assist: arcade yaw/slide assist strength   grip: lateral grip factor
+//   rate: steering speed [steering, centring]   grip: lateral grip factor
 const HANDLING = {
-  realistic: { label: 'Realistic', lock: [0.045, 0.5, 11], damp: 0.9, iz: 1.15, follow: [0.5, 0.85], rate: [7, 9], assist: 0, grip: 1 },
-  balanced: { label: 'Balanced', lock: [0.07, 0.48, 16], damp: 0.45, iz: 1.0, follow: [0.35, 0.7], rate: [9, 10], assist: 0, grip: 1.05 },
-  arcade: { label: 'Arcade', lock: [0.09, 0.46, 20], damp: 0.3, iz: 0.9, follow: [0.2, 0.6], rate: [10, 11], assist: 1, grip: 1.15 }
+  realistic: { label: 'Realistic', lock: [0.045, 0.5, 11], damp: 0.9, iz: 1.15, follow: [0.5, 0.85], rate: [7, 9], grip: 1 },
+  balanced: { label: 'Balanced', lock: [0.07, 0.48, 16], damp: 0.45, iz: 1.0, follow: [0.35, 0.7], rate: [9, 10], grip: 1.05 },
+  arcade: { label: 'Arcade', arcade: true, lock: [0.09, 0.46, 20], follow: [0.2, 0.6], rate: [10, 11], grip: 1 }
 };
-let handling = HANDLING[store.get('handling', 'balanced')] ? store.get('handling', 'balanced') : 'balanced';
+let handling = HANDLING[store.get('handling2', 'arcade')] ? store.get('handling2', 'arcade') : 'arcade'; // (handling2: everyone starts again from the reworked arcade mode)
 function setHandling(id, quiet) {
-  handling = id; store.set('handling', id);
+  handling = id; store.set('handling2', id);
   if (!quiet && roam.active) showPop('HANDLING: ' + HANDLING[id].label.toUpperCase(), 'info');
 }
 const cycleHandling = () => { const ids = Object.keys(HANDLING); setHandling(ids[(ids.indexOf(handling) + 1) % ids.length]); };
+/* The arcade model. ARC.grip is the sideways pull the tyres hold (m/s2, about twice a road car's), so the tightest turn at
+   a speed is known: speed / radius up to that pull, and a tight circle when slow. The heading goes there within a tenth of
+   a second and the direction of travel follows it. Handbrake while turning (or brake and gas together) breaks the rear
+   loose: the nose swings further than the car travels, gas and steering hold the slide, letting go of the keys ends it. */
+const ARC = { grip: 23, tight: 5.5, keys: [7, 13], brake: 1.7 };
+// vf, vl: speed forward and to the right. Returns [vf, vl, yaw rate, sideways pull]
+function arcadeTurn(R, dt, vf, vl, yr, sIn, mu, { gas, brk, hb }) {
+  const av = Math.abs(vf), sp = Math.hypot(vf, vl), dir = vf < 0 ? -1 : 1, A = ARC.grip * Math.sqrt(mu / 1.1), beta = sp > 3 && vf > 0 ? Math.atan2(vl, vf) : 0, ab = Math.abs(beta);
+  R.sa = (R.sa || 0) + (sIn - (R.sa || 0)) * Math.min(1, dt * ARC.keys[Math.abs(sIn) >= Math.abs(R.sa || 0) && sIn * (R.sa || 0) >= 0 ? 0 : 1]);
+  const go = vf > 7 && ((hb && Math.abs(sIn) > 0.2) || (gas && brk && Math.abs(sIn) > 0.5 && vf > 12)), hold = vf > 7 && gas && ab > 0.14;
+  R.slide = clamp((R.slide || 0) + (go ? 8 : hold && R.slide > 0.4 ? (Math.abs(sIn) > 0.2 ? 1 : -1.6) : -3.5) * dt, 0, 1);
+  const q = R.slide, s = R.sa;
+  // how fast the nose turns
+  let want = s * mixN(Math.min(av / ARC.tight, A / Math.max(av, 1) * (brk && !gas ? 1.15 : 1)), Math.min(av / 4.5, A * 1.65 / Math.max(av, 1)), q);
+  if (q > 0.01) { if (want * beta < 0) want *= 1 - smooth01((ab - 0.5) / 0.4); want += beta * (Math.abs(sIn) > 0.2 ? 0.4 : 3.4) * q; } // no further than about 45 degrees; the slide catches itself
+  want *= dir; const H = steerHelp(R, dt, vf, sIn, A, hb || q > 0.25 || (gas && brk)); if (H.k > 0) want += (H.yaw - want) * H.k;
+  if (H.lim && vf > H.lim) vf = Math.max(H.lim, vf - HELP.brake * dt);
+  yr += (want - yr) * Math.min(1, dt * (11 - 5 * q));
+  // the car's path follows its nose, as hard as the tyres can pull; what sideways speed is lost partly comes back as forward speed
+  const pull = clamp(-vl * mixN(12, 2.3, q), -A * mixN(1.35, 0.95, q), A * mixN(1.35, 0.95, q)), nl = vl + pull * dt;
+  if (vf > 1) vf = Math.sqrt(vf * vf + Math.max(0, vl * vl - nl * nl) * mixN(0.7, 0.25, q));
+  if (hb && av > 0.2) vf -= Math.min(av, (q > 0.5 ? 4.5 : 8) * dt) * dir;
+  return [vf, nl, yr, pull];
+}
 const TYRE = (x) => Math.sin(1.35 * Math.atan(15 * x));
 function stepPlayer(dt) {
   const R = roam, p = R.ph, k = R.keys, gas = !!k.up, brk = !!k.down, hb = !!k.hb, D = rigDims();
   const fx = Math.cos(R.h), fz = Math.sin(R.h), rx = -fz, rz = fx;
-  let vf = R.vx * fx + R.vz * fz, vl = R.vx * rx + R.vz * rz, yr = R.yr || 0;
+  let vf = R.vx * fx + R.vz * fz, vl = R.vx * rx + R.vz * rz, yr = R.yr || 0; // forward, to the right, turning
   const av = Math.abs(vf), sp = Math.hypot(vf, vl);
   const HM = HANDLING[handling] || HANDLING.balanced;
   const gm = R.rain ? 0.8 : 1, mu = p.grip / 0.74 * 1.1 * gm, m = p.mass, muL = mu * HM.grip;
@@ -48,7 +72,8 @@ function stepPlayer(dt) {
   if (R.shiftT > 0) R.shiftT -= dt;
   else if (vf > 1) {
     const low = R.gear > 1 ? wheelRpm * p.gears[R.gear - 2] / p.gears[R.gear - 1] : Infinity;
-    if (R.gear < 6 && (wheelRpm > p.redline * 0.93 || (!fwd && !brk && R.liftT > 0.9 && wheelRpm > p.redline * 0.58))) { R.gear++; R.shiftT = p.shiftTime; if (R.thr > 0.6) flutter(true); }
+    if (R.gear < 6 && (wheelRpm > p.redline * (HM.arcade && !R.nosOn && !ev.active ? 0.8 : 0.93) || // cruising the city it changes up early: calmer, and hardly slower
+      (!fwd && !brk && R.liftT > 0.9 && wheelRpm > p.redline * 0.58))) { R.gear++; R.shiftT = p.shiftTime; if (R.thr > 0.6) flutter(true); }
     else if (low < p.redline * (fwd ? 0.7 : brk ? 0.6 : 0.36)) { R.gear--; R.shiftT = p.shiftTime * 0.5; if (audio && !fwd) pop(0.05); }
     ratio = p.gears[R.gear - 1] * p.final; wheelRpm = av / p.r * ratio * 30 / Math.PI;
   } else if (R.gear > 1) R.gear = 1;
@@ -74,35 +99,37 @@ function stepPlayer(dt) {
   // weight moves to the rear under power and to the front under brakes
   const dW = m * clamp(R.acc, -12, 9) * 0.42 / L * (R.acc < 0 ? 0.22 : 0.5);
   const Fzf = Math.max(0.2 * m * G, m * G * b / L - dW), Fzr = Math.max(0.2 * m * G, m * G * a / L + dW);
-  // a drift is held by staying on the power and steering into the turn; ease off either and the rear grips again
-  R.dg = (R.dg || 1) + ((R.drift && fwd && sIn * beta < 0 ? DRIFT_GRIP : 1) - (R.dg || 1)) * Math.min(1, dt * 5);
-  // front tyres: slip angle between where the wheel points and where it is going
-  const V0 = 3.5, cs = Math.cos(R.steer), sn = Math.sin(R.steer);
-  const vyf = vl + a * yr, latF = vyf * cs - vf * sn, lonF = vf * cs + vyf * sn;
-  const FyF = -muL * Fzf * TYRE(Math.atan2(latF, Math.max(Math.abs(lonF), V0)));
-  // rear tyres: power uses up part of their grip (so a heavy foot swings the tail out);
-  // the handbrake locks them, and a locked tyre just drags against the way it is sliding
-  const vyr = vl - b * yr, rearSlip = Math.atan2(vyr, Math.max(av, V0));
-  let FyR, FxR = 0;
-  if (hb) { const vr = Math.max(Math.hypot(vf, vyr), V0), f = 0.72 * mu * Fzr; FyR = -f * vyr / vr; FxR = -f * vf / vr; }
-  else { const use = Math.min(1, Math.abs(Fd) / capD); FyR = -muL * 1.07 * Fzr * TYRE(rearSlip) * Math.sqrt(1 - 0.62 * use * use) * (1 - 0.2 * spin) * R.dg; }
   const drag = ROAD_DRAG * p.cda * vf * Math.abs(vf) + (av > 0.2 ? 0.015 * m * G * Math.sign(vf) : 0);
-  const ax = (Fd - drag - FyF * sn + FxR) / m - G * (R.slopeF || 0) + (R.boost || 0), ay = (FyF * cs + FyR) / m;
-  // past about 35 degrees of slide the car resists spinning further, unless the handbrake is on
-  yr += ((a * FyF * cs - b * FyR) / Iz - yr * (HM.damp + (hb ? 0 : SPIN_DAMP * smooth01((Math.abs(beta) - 0.45) / 0.45)))) * dt;
-  vf += ax * dt; vl += ay * dt;
-  // arcade assist: turn at the rate the steering asks for, and bleed off sideways sliding unless on the handbrake
-  if (HM.assist && !hb && av > 2) {
-    // the turn the steering asks for, but never more than the tyres can hold (lateral grip / speed)
-    const yMax = muL * G * 1.05 / Math.max(av, 4), want = clamp(vf * Math.tan(R.steer) / L * 0.95, -yMax, yMax);
-    yr += (want - yr) * Math.min(1, dt * 3.2 * HM.assist);
-    if (!(R.drift && fwd && sIn * beta < 0)) vl -= vl * Math.min(1, dt * 4 * HM.assist);
+  let ax, ay, rearSlip = beta;
+  if (HM.arcade) {
+    // flat out at full lock the engine eases off by itself: the car slows to what the corner allows
+    const lift = R.help && R.help.turn ? 0 : 1 - 0.8 * Math.abs(R.sa || 0) * smooth01((av - 12) / 14) * (1 - (R.slide || 0));
+    ax = ((Fd > 0 ? Fd * lift : Fd) - drag) / m - G * (R.slopeF || 0) + (R.boost || 0); vf += ax * dt;
+    [vf, vl, yr, ay] = arcadeTurn(R, dt, vf, vl, yr, sIn, mu, { gas, brk, hb }); ay *= 0.48; // what the passengers and the body roll feel
+  } else {
+    // a drift is held by staying on the power and steering into the turn; ease off either and the rear grips again
+    R.dg = (R.dg || 1) + ((R.drift && fwd && sIn * beta < 0 ? DRIFT_GRIP : 1) - (R.dg || 1)) * Math.min(1, dt * 5);
+    // front tyres: slip angle between where the wheel points and where it is going
+    const V0 = 3.5, cs = Math.cos(R.steer), sn = Math.sin(R.steer);
+    const vyf = vl + a * yr, latF = vyf * cs - vf * sn, lonF = vf * cs + vyf * sn;
+    const FyF = -muL * Fzf * TYRE(Math.atan2(latF, Math.max(Math.abs(lonF), V0)));
+    // rear tyres: power uses up part of their grip (so a heavy foot swings the tail out);
+    // the handbrake locks them, and a locked tyre just drags against the way it is sliding
+    const vyr = vl - b * yr; rearSlip = Math.atan2(vyr, Math.max(av, V0));
+    let FyR, FxR = 0;
+    if (hb) { const vr = Math.max(Math.hypot(vf, vyr), V0), f = 0.72 * mu * Fzr; FyR = -f * vyr / vr; FxR = -f * vf / vr; }
+    else { const use = Math.min(1, Math.abs(Fd) / capD); FyR = -muL * 1.07 * Fzr * TYRE(rearSlip) * Math.sqrt(1 - 0.62 * use * use) * (1 - 0.2 * spin) * R.dg; }
+    ax = (Fd - drag - FyF * sn + FxR) / m - G * (R.slopeF || 0) + (R.boost || 0);
+    ay = (FyF * cs + FyR) / m;
+    // past about 35 degrees of slide the car resists spinning further, unless the handbrake is on
+    yr += ((a * FyF * cs - b * FyR) / Iz - yr * (HM.damp + (hb ? 0 : SPIN_DAMP * smooth01((Math.abs(beta) - 0.45) / 0.45)))) * dt;
+    vf += ax * dt; vl += ay * dt;
   }
   let B = 0;
   // brakes heat up with hard stops from speed and cool while you drive; hot stock brakes lose bite
   const bk = (p.brakeK || 0.78) * (1 - (p.fade || 0) * smooth01(((R.bt || 0) - 0.55) / 0.45));
-  if (brk && vf > 0.5) B = mu * G * 0.95 * bk; if (gas && vf < -0.5) B = mu * G * 0.95 * bk;
-  R.bt = clamp((R.bt || 0) + (B && av > 3 ? B * av * dt / 1800 : 0) - dt * (0.025 + av * 0.0006), 0, 1);
+  if (brk && vf > 0.5) B = mu * G * 0.95 * bk; if (gas && vf < -0.5) B = mu * G * 0.95 * bk; if (HM.arcade) B *= gas && brk ? 0.35 : ARC.brake;
+  R.bt = clamp((R.bt || 0) + (B && av > 3 ? B / (HM.arcade ? ARC.brake : 1) * av * dt / 1800 : 0) - dt * (0.025 + av * 0.0006), 0, 1);
   if (R.bt > 0.8 && p.fade > 0.1 && roamT - (R.btPop || -9) > 6) { R.btPop = roamT; showPop('BRAKES FADING · LET THEM COOL', 'bad'); }
   if (B) { const dv = B * dt; vf = Math.abs(vf) <= dv ? 0 : vf - Math.sign(vf) * dv; }
   if (!gas && !brk && Math.hypot(vf, vl) < 0.3 && Math.abs(R.slopeF || 0) < 0.02) { vf = 0; vl = 0; yr = 0; }
@@ -110,17 +137,37 @@ function stepPlayer(dt) {
   R.h += yr * dt; R.yr = yr;
   R.x += R.vx * dt; R.z += R.vz * dt;
   R.rearSlip = Math.abs(rearSlip); R.slipA = Math.abs(beta);
-  R.drift = sp > 6 && (hb || R.rearSlip > 0.2);
+  R.drift = sp > 6 && (hb || (HM.arcade ? R.slide > 0.4 && R.slipA > 0.1 : R.rearSlip > 0.2));
   R.acc += (ax - (B ? B * Math.sign(vf || 1) : 0) - R.acc) * Math.min(1, dt * 4); R.lat += (ay - R.lat) * Math.min(1, dt * 4);
   R.vf = vf; R.vl = vl; R.wheelA += (vf / p.r + spin * 14) * dt;
+}
+/* A wall, a rail, a building: (nx, nz) points back to where the car may be. Only the speed into the wall is lost; along it
+   the car keeps sliding, minus the scrape, which is a share of how hard it is pressed on. It must never be a share of the
+   speed: this runs 180 times a second while the car leans on a rail, and used to stop it dead. wallTurn then points the
+   nose along the wall, so the engine pulls the car on instead of into it. */
+function wallHit(nx, nz, dt = 0) {
+  const R = roam, vn = R.vx * nx + R.vz * nz; if (vn >= 0) return 0;
+  const tx = -nz, tz = nx, e = -vn > 5 ? 0.2 : 0, vt = R.vx * tx + R.vz * tz, nt = Math.sign(vt) * Math.max(0, Math.abs(vt) + 0.16 * (1 + e) * vn);
+  R.vx = tx * nt - nx * vn * e; R.vz = tz * nt - nz * vn * e;
+  R.wall = [nx, nz, 0.3];
+  if (dt) R.scrape = Math.max(R.scrape || 0, Math.min(1, 0.5 - vn * 0.08));
+  if (-vn > 4) { R.shake = Math.max(R.shake, Math.min(1, -vn / 20)); if (audio) pop(Math.min(0.5, -vn / 40)); if (Math.abs(nt) > 6) spray(Math.min(14, 4 + Math.round(-vn)), '#ffb060', 0.5, 3); crashChain(-vn); }
+  return -vn;
+}
+// for a moment after a touch the nose swings along the wall. Which way? The way the car slides; head-on, the way it points or steers
+function wallTurn(dt) {
+  const R = roam, W = R.wall, k = R.keys; if (!W || (W[2] -= dt) <= 0 || k.down || R.vf < -0.5) return;
+  const [nx, nz] = W, tx = -nz, tz = nx, vt = R.vx * tx + R.vz * tz, fx = Math.cos(R.h), fz = Math.sin(R.h), ft = fx * tx + fz * tz; if (fx * nx + fz * nz > 0.03) return;
+  const g = Math.abs(vt) > 2 && vt * ft > -0.1 ? Math.sign(vt) : Math.abs(ft) > 0.12 ? Math.sign(ft) : Math.sign(steerInput(k)) || Math.sign(ft) || 1;
+  const c = tx * g + nx * 0.04, d = tz * g + nz * 0.04, turn = Math.atan2(fx * d - fz * c, fx * c + fz * d);
+  R.h += clamp(turn * 9, -3.4, 3.4) * Math.min(1, Math.hypot(R.vx, R.vz) / 6 + (k.up ? 0.8 : 0)) * dt; if (R.yr * turn < 0) R.yr = 0;
 }
 // push the car out of buildings, props, the sea and the edge of the world
 const rigDims = () => (carRig && carRig.userData.dims) || { front: 2.25, rear: -2.25, xf: 1.4, xr: -1.36, r: 0.33, exY: 0.28, exZ: 0.55 };
 // three collision circles along the body, sized to the current car
 const bodyCircles = () => { const o = rigDims().front - 0.8; return [-o, 0, o]; };
-function collideStatic() {
+function collideStatic(dt = 0) {
   const R = roam, fx = Math.cos(R.h), fz = Math.sin(R.h), HC = world.HC;
-  let hit = 0;
   for (let it = 0; it < 2; it++) for (const o of bodyCircles()) {
     const cx = R.x + fx * o, cz = R.z + fz * o, r = 1.0;
     const list = world.hash.get(Math.floor(cx / HC) * 4096 + Math.floor(cz / HC)); if (!list) continue;
@@ -131,7 +178,13 @@ function collideStatic() {
         const sp = Math.hypot(R.vx, R.vz);
         if (sp > 4 && Math.hypot(cx - s.x, cz - s.z) < r + s.r) { knockDown(s.prop, R.vx / sp, R.vz / sp, sp); ambBump(4); R.vx *= 0.88; R.vz *= 0.88; R.shake = Math.min(1, R.shake + 0.25); if (audio) pop(0.18); continue; }
       }
-      if (s.t) { const dx = cx - s.x, dz = cz - s.z, d = Math.hypot(dx, dz); if (d >= r + s.r || d < 1e-6) continue; nx = dx / d; nz = dz / d; pen = r + s.r - d; }
+      if (s.o) { // a box turned to any angle: solved in its own axes
+        const dx = cx - s.x, dz = cz - s.z, u = dx * s.c + dz * s.s, v = dz * s.c - dx * s.s, pu = clamp(u, -s.hl, s.hl), pv = clamp(v, -s.hw, s.hw), eu = u - pu, ev = v - pv, d2 = eu * eu + ev * ev; let a, b;
+        if (d2 >= r * r) continue;
+        if (d2 > 1e-8) { const d = Math.sqrt(d2); a = eu / d; b = ev / d; pen = r - d; }
+        else if (s.hl - Math.abs(u) < s.hw - Math.abs(v)) { a = Math.sign(u) || 1; b = 0; pen = s.hl - Math.abs(u) + r; } else { a = 0; b = Math.sign(v) || 1; pen = s.hw - Math.abs(v) + r; }
+        nx = a * s.c - b * s.s; nz = a * s.s + b * s.c;
+      } else if (s.t) { const dx = cx - s.x, dz = cz - s.z, d = Math.hypot(dx, dz); if (d >= r + s.r || d < 1e-6) continue; nx = dx / d; nz = dz / d; pen = r + s.r - d; }
       else {
         const px = clamp(cx, s.x0, s.x1), pz = clamp(cz, s.z0, s.z1), dx = cx - px, dz = cz - pz, d2 = dx * dx + dz * dz;
         if (d2 >= r * r) continue;
@@ -139,11 +192,9 @@ function collideStatic() {
         else { const e = [[cx - s.x0, -1, 0], [s.x1 - cx, 1, 0], [cz - s.z0, 0, -1], [s.z1 - cz, 0, 1]].sort((a, b) => a[0] - b[0])[0]; nx = e[1]; nz = e[2]; pen = e[0] + r; }
       }
       R.x += nx * pen; R.z += nz * pen;
-      const vn = R.vx * nx + R.vz * nz;
-      if (vn < 0) { R.vx -= 1.3 * vn * nx; R.vz -= 1.3 * vn * nz; R.vx *= 0.96; R.vz *= 0.96; hit = Math.max(hit, -vn); }
+      wallHit(nx, nz, dt);
     }
   }
-  if (hit > 3) { R.yr *= 0.5; R.shake = Math.min(1, hit / 18); if (audio) pop(Math.min(0.5, hit / 40)); crashChain(hit); }
 }
 // Knocked-over props: the prop's vertices in its chunk mesh are collapsed to a point (hidden), and a copy of exactly
 // those vertices tips over away from the car, lies on the ground, then sinks. The original comes back later, out of sight.
@@ -197,12 +248,9 @@ function fallenFrame(dt) {
   for (const p of world.props) if (p.down && p.saved && roamT - p.downT > 45 && Math.hypot(p.x - roam.x, p.z - roam.z) > 90 && !fallen.some((f) => f.p === p)) restoreProp(p);
 }
 // ramps, the viaduct, the bridge and the Skyway: ride the deck, bounce off its rails, can't drive into its sides
-function deckUpdate() {
-  const R = roam, fx = Math.cos(R.h), fz = Math.sin(R.h);
-  const bounce = (nx, nz) => { // (nx, nz) points back to where the car is allowed to be
-    const vn = R.vx * nx + R.vz * nz;
-    if (vn < 0) { R.vx -= 1.3 * vn * nx; R.vz -= 1.3 * vn * nz; R.vx *= 0.97; R.vz *= 0.97; if (-vn > 4) { R.shake = Math.min(1, -vn / 18); if (audio) pop(Math.min(0.5, -vn / 40)); crashChain(-vn); } }
-  };
+function deckUpdate(dt = 0) {
+  if (dt) wallTurn(dt);
+  const R = roam, fx = Math.cos(R.h), fz = Math.sin(R.h), bounce = (nx, nz) => wallHit(nx, nz, dt);
   R.slopeF = 0; R.boost = 0;
   if (R.deck) {
     if (R.deck.jump && lookoutHold(R, bounce)) return;
@@ -210,10 +258,15 @@ function deckUpdate() {
     if (fork && (Math.abs(pr.lat) > half(r) || (r.pass && (pr.s < 0.5 || pr.s > r.len - 0.5)))) { const o = forkSwitch(R, r); if (o) { r = R.deck = o; pr = projectRoad(r, R.x, R.z); } }
     const h = r.hAt(pr.s);
     if (r.jump && pr.s > MOON.LIP && pr.s < MOON.EDGE) { takeOff(pr.s); return; } // off the end of the broken bridge
-    if (pr.d > r.w || h < 0.02) { R.deck = null; R.y = 0; return; }
+    const ramp = r.hump && !humpWall(r, pr.s);
+    if (pr.d > (ramp ? r.w / 2 : r.w) || h < 0.02) { R.deck = null; R.y = 0; return; }
     R.y = fork ? FORK.lay(R.x, R.z, h) : h;
-    const t = rPoint(r, pr.s), nx = -t.tz, nz = t.tx, lim = half(r);
-    if (Math.abs(pr.lat) > lim) { const sg = Math.sign(pr.lat), push = Math.abs(pr.lat) - lim; R.x -= nx * sg * push; R.z -= nz * sg * push; bounce(-nx * sg, -nz * sg); }
+    const t = rPoint(r, pr.s), nx = -t.tz, nz = t.tx;
+    // the rails stop the body, not its middle: a car at an angle reaches them with a corner. On the pass they stand back from the asphalt
+    const lim = half(r) + (fork ? 0 : 0.1 - 1.1 * Math.abs(fx * nx + fz * nz) + (r.pass ? 0.8 * smooth01((pr.s - 70) / 30) * smooth01((r.len - 20 - pr.s) / 30) : 0));
+    if (!ramp && Math.abs(pr.lat) > lim) { const sg = Math.sign(pr.lat), push = Math.abs(pr.lat) - lim, past = r.hump ? Math.abs(pr.s - r.hump) - CANAL.half + 2.4 : 0; R.x -= nx * sg * push; R.z -= nz * sg * push;
+      // the last metres of a canal bridge's wall turn a car that comes along the quay back onto the quay
+      if (past > 0) { const o = Math.sign(pr.s - r.hump) * 0.85; bounce(t.tx * o - nx * sg * 0.53, t.tz * o - nz * sg * 0.53); } else bounce(-nx * sg, -nz * sg); }
     if (r.jump) R.boost = moonBoost(pr.s);
     R.slopeF = (r.slopeAt ? r.slopeAt(pr.s) : (r.hAt(pr.s + 1) - r.hAt(pr.s - 1)) / 2) * (fx * t.tx + fz * t.tz); if (fork) { const k = FORK.w(R.x, R.z); R.slopeF += (fx * FORK.slope[0] + fz * FORK.slope[1] - R.slopeF) * k; }
     return;
@@ -271,6 +324,7 @@ function areaName(x, z) {
   if (z > 645) return x > 455 && x < 805 ? 'HARBOR PIER' : 'PALM COAST BEACH';
   if (Math.abs(z - 640) < 12) return 'COAST BOULEVARD';
   if (Math.abs(x) > 820 || z < -820) return 'RING HIGHWAY';
+  { const q = quarterAt(x, z); if (q) return q.name; }
   if (x > 400) return 'HARBOR DISTRICT';
   if (Math.abs(x) <= 400 && z > -400 && z < 300) return 'DOWNTOWN';
   if (z >= 300) return 'SUNSET SHORE';

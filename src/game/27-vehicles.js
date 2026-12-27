@@ -1,15 +1,15 @@
 /* ---- vehicles that drive the lane graph: traffic and bots ---- */
 const veh = [];
-const roadSpeed = (type, bot) => (bot ? { street: 17, avenue: 25, highway: 34 } : { street: 11, avenue: 14, highway: 22 })[type];
+const roadSpeed = (type, bot) => (bot ? { street: 17, wide: 17, avenue: 25, highway: 34, circle: 15 } : { street: 11, wide: 11, avenue: 14, highway: 22, circle: 10 })[type];
 function pickNext(c, node) {
   if (c.route) { const i = c.ri + 1; if (i < c.route.length) return { ...c.route[i], ri: i }; if (c.loop) return { ...c.route[0], ri: 0 }; }
-  const from = c.e, opts = node.edges.filter((e) => e !== from && !e.road.quiet);
+  const from = c.e, opts = node.edges.filter((e) => e !== from && !e.road.quiet && canGo(e, e.a === node ? 1 : -1));
   if (!opts.length) return { e: from, dir: -c.dir };
   const tin = lanePose(from, c.dir, 0, c.dir > 0 ? from.hi : from.lo);
   let tot = 0;
   const ws = opts.map((e) => {
     const dir = e.a === node ? 1 : -1, t = lanePose(e, dir, 0, dir > 0 ? e.lo : e.hi), dot = t.tx * tin.tx + t.tz * tin.tz;
-    let w = dot > 0.9 ? 3 : 1; if (c.bot && e.type !== 'street') w *= 2.5; tot += w; return { e, dir, w };
+    let w = dot > 0.9 && e.type !== 'circle' ? 3 : 1; if (c.bot && e.type !== 'street') w *= 2.5; tot += w; return { e, dir, w };
   });
   let r = Math.random() * tot; for (const o of ws) { r -= o.w; if (r <= 0) return o; }
   return ws[0];
@@ -50,7 +50,7 @@ function spawnVeh(c, cx, cz, rmin, rmax) {
     const s = e.lo + 4 + Math.random() * (e.hi - e.lo - 8), p = rPoint(e.road, s), d = Math.hypot(p.x - cx, p.z - cz);
     if (d < rmin || d > rmax) continue;
     if (veh.some((o) => o !== c && Math.hypot(o.x - p.x, o.z - p.z) < 14)) continue;
-    placeOnEdge(c, e, Math.random() < 0.5 ? 1 : -1, s, Math.floor(Math.random() * 2)); c.v = c.vBase * 0.8; c.hitT = 0; c.stuckT = 0;
+    placeOnEdge(c, e, e.road.oneway || Math.random() < 0.5 ? 1 : -1, s, Math.floor(Math.random() * 2)); c.v = c.vBase * 0.8; c.hitT = 0; c.stuckT = 0;
     return true;
   }
   return false;

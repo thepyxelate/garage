@@ -1,12 +1,12 @@
 /* ================= open world: Free Roam ================= */
 // A 2 x 2 km night city generated from a fixed seed: a street grid (Downtown, Westside,
 // North Hills, Harbor, Sunset Shore) inside a ring highway whose south side is the palm-lined
-// coast boulevard. Everything static inside a 250 m chunk is merged into two meshes (city and
+// coast boulevard. Four quarters break the grid (23-quarters.js). Everything static inside a 250 m chunk is merged into two meshes (city and
 // road), so a visible chunk costs two draw calls. Windows, neon and street lamps are emissive
 // vertex data in one shader, not real lights; only the player's headlights are lights.
-const RW = { street: 11, avenue: 16, highway: 20 };
-const LANES_DIR = { street: 1, avenue: 2, highway: 2 };
-const laneOff = (type, k) => (type === 'street' ? 2.75 : type === 'avenue' ? 2.2 + 3.6 * k : 2.6 + 3.8 * k);
+const RW = { street: 11, wide: 17, avenue: 16, highway: 20, circle: 17 }; // wide: the curved streets of the four quarters
+const LANES_DIR = { street: 1, wide: 1, avenue: 2, highway: 2, circle: 2 };
+const laneOff = (type, k) => (type === 'street' ? 2.75 : type === 'wide' ? 4 : type === 'circle' ? 8 * k - 4 : type === 'avenue' ? 2.2 + 3.6 * k : 2.6 + 3.8 * k);
 const CH = 250, NCH = 8;
 const world = { built: false };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

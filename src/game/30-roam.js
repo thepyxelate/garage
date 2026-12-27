@@ -20,7 +20,7 @@ async function startRoam(spawn) {
   scene.environment = world.env; scene.background = world.bg; scene.fog = world.fog; renderer.toneMappingExposure = 0.95;
   camera.near = 0.5; camera.far = 900; camera.fov = camera.aspect < 1.1 ? 70 : 60; camera.updateProjectionMatrix(); // the driving lens from the first frame
   document.documentElement.style.setProperty('--accent', '#ff5fa8'); document.documentElement.style.setProperty('--accent-ink', '#1d0010');
-  Object.assign(R, { active: true, x: sp.x, z: sp.z, h: sp.h, vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, steer: 0, gear: 1, rpm: 950, shiftT: 0, thr: 0, nos: 1, drift: false, yr: 0, spin: 0, rearSlip: 0, slipA: 0, liftT: 0, acc: 0, lat: 0, keys: {}, camH: sp.h, shake: 0, chat: false, deck: null, y: 0, slopeF: 0, air: null, sunk: 0, boost: 0, photo: false, mapOpen: false });
+  Object.assign(R, { active: true, x: sp.x, z: sp.z, h: sp.h, vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, steer: 0, gear: 1, rpm: 950, shiftT: 0, thr: 0, nos: 1, drift: false, sa: 0, slide: 0, scrape: 0, wall: null, yr: 0, spin: 0, rearSlip: 0, slipA: 0, liftT: 0, acc: 0, lat: 0, keys: {}, camH: sp.h, shake: 0, chat: false, deck: null, y: 0, slopeF: 0, air: null, sunk: 0, boost: 0, photo: false, mapOpen: false });
   deckUpdate();
   night.n = -1; restReset(); R.squat = 0; R.roll = 0;
   let rainOn = false; try { rainOn = localStorage.getItem('raven-rs-rain') === '1'; } catch (e) { /* storage unavailable */ }
@@ -79,7 +79,7 @@ function roamFrame(dtRaw) {
   const waking = restLocked(), frozen = waking || (ev.active && ev.phase === 'count'), held = R.keys;
   if (waking) R.keys = {}; // the engine isn't running yet: the pedals do nothing
   const n = Math.max(1, Math.ceil(dt / (1 / 180)));
-  for (let i = 0; i < n; i++) { if (R.air || R.sunk > 0) airStep(dt / n); else { stepPlayer(dt / n); deckUpdate(); } if (!aloft(R)) collideStatic(); }
+  for (let i = 0; i < n; i++) { if (R.air || R.sunk > 0) airStep(dt / n); else { stepPlayer(dt / n); deckUpdate(dt / n); } if (!aloft(R)) collideStatic(dt / n); }
   R.keys = held;
   if (frozen) { R.vx = 0; R.vz = 0; R.vf = 0; R.vl = 0; R.yr = 0; }
   // traffic and bots
@@ -92,7 +92,7 @@ function roamFrame(dtRaw) {
   }
   collideVehicles(); if (!aloft(R)) collideStatic();
   updateSignals(); fallenFrame(dt); eventFrame(dt); jobsFrame(dt); styleUpdate(dt);
-  world.beamPivot.rotation.y += dt * 0.7;
+  world.beamPivot.rotation.y += dt * 0.7; quarterFrame(dt); wakeFrame(dt);
   // bots publish snapshots at 10 Hz, like players on the network would
   const now = performance.now() / 1000;
   for (const c of veh) if (c.bot) { c.sendT -= dt; if (c.sendT <= 0) { c.sendT = 0.1; net.ingest(c.id, { t: now, x: c.x, z: c.z, y: c.y || 0, h: Math.atan2(c.tz, c.tx), v: c.v }); } }
@@ -121,6 +121,11 @@ function roamFrame(dtRaw) {
   shadowBlob.position.set(R.x, sy + ROAD_Y + 0.01, R.z); shadowBlob.rotation.z = -R.h;
   glow.position.set(R.x, sy + ROAD_Y + 0.02, R.z); glow.rotation.z = -R.h; glowL.position.set(R.x, R.y + 0.3, R.z);
   beams.forEach((l, i) => { const s = i ? -1 : 1, rx = -fz, rz = fx; const nf = rigDims().front - 0.05; l.position.set(R.x + fx * nf + rx * s * 0.55, R.y + 0.62, R.z + fz * nf + rz * s * 0.55); l.target.position.set(R.x + fx * 16 + rx * s * 1.2, R.y + 16 * (R.slopeF || 0), R.z + fz * 16 + rz * s * 1.2); l.target.updateMatrixWorld(); });
+  // sparks and a rasp while the body scrapes along a wall
+  if (R.scrape > 0) {
+    R.scrape = Math.max(0, R.scrape - dt * 2.5); const v = Math.hypot(R.vx, R.vz);
+    if (R.scrape > 0.25 && v > 7 && roamT - (R.scrapeT || 0) > 0.055) { R.scrapeT = roamT; spray(2, '#ffb060', 0.55, 2.2); if (audio) try { burst(audio.ctx.currentTime, 0.1, 700 + Math.random() * 400, 0.8, Math.min(0.05, v * 0.0012) * carVol, 450, audio.fx); } catch (e) { /* audio is optional */ } }
+  }
   // tyre smoke while sliding, nitro flames
   R.smokeT -= dt;
   if (R.smokeT <= 0) {
@@ -148,16 +153,17 @@ function roamFrame(dtRaw) {
   tr.forEach((T, j) => { for (const k of ['body', 'dark', 'tail', 'head']) { T[k].count = cnt[j]; T[k].instanceMatrix.needsUpdate = true; } T.body.instanceColor.needsUpdate = true; });
   // chase camera: trails the car's heading with a little lag so drifts swing it round
   let dh = R.h - R.camH; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
-  R.camH += dh * Math.min(1, dt * (Math.abs(R.vf) < 2 ? 2 : 4.5));
-  const cfx = Math.cos(R.camH), cfz = Math.sin(R.camH), push = R.pushFx = (R.pushFx || 0) + ((R.air ? 0.45 : R.boost > 0.5 ? 0.6 : 0) - (R.pushFx || 0)) * Math.min(1, dt * 5), back = (R.camMode ? 9.5 : 6.3) + push * 1.4, up = R.camMode ? 3.6 : 2.25;
-  R.shake = Math.max(0, R.shake - dt * 2.5);
+  R.camH += dh * Math.min(1, dt * (Math.abs(R.vf) < 2 ? 2 : 5 + Math.min(3, Math.abs(R.yr) * 2)));
+  const cfx = Math.cos(R.camH), cfz = Math.sin(R.camH), push = R.pushFx = (R.pushFx || 0) + ((R.air ? 0.45 : R.boost > 0.5 ? 0.6 : 0) - (R.pushFx || 0)) * Math.min(1, dt * 5), back = (R.camMode ? 10.5 : 7.4) + push * 1.4, up = R.camMode ? 4.2 : 2.9;
+  R.shake = Math.max(0, R.shake - dt * 2.5); const spd0 = Math.abs(R.vf);
   const spN = clamp((Math.abs(R.vf) - 22) / 78, 0, 1), rush = spN * spN * (3 - 2 * spN) + (R.nosOn ? 0.35 : 0) + push * 0.6;
-  const sh = R.shake * 0.25 + (R.air ? 0 : rush * 0.035);
+  const sh = R.shake * 0.16 + (R.air ? 0 : rush * 0.02);
   speedFx.enabled = !R.photo && rush > 0.01; speedFx.uniforms.amt.value = Math.min(0.16, rush * 0.11); speedFx.uniforms.vig.value = Math.min(0.55, rush * 0.42);
   R.camY = R.camY === undefined ? R.y : R.camY + (R.y - R.camY) * Math.min(1, dt * 6);
   camera.position.set(R.x - cfx * back + (Math.random() - 0.5) * sh, R.camY + up + (Math.random() - 0.5) * sh, R.z - cfz * back + (Math.random() - 0.5) * sh);
-  camera.lookAt(R.x + cfx * 3, R.y + 1.0, R.z + cfz * 3);
-  const fov = (camera.aspect < 1.1 ? 70 : 60) + Math.min(22, Math.abs(R.vf) * 0.24) + (R.nosOn ? 7 : 0) + push * 14;
+  const into = R.lookIn = (R.lookIn || 0) + (clamp(R.yr, -1.4, 1.4) * Math.min(1, spd0 / 12) - (R.lookIn || 0)) * Math.min(1, dt * 5); // look into the bend
+  camera.lookAt(R.x + cfx * 6 - cfz * into * 2.2, R.y + 1.0, R.z + cfz * 6 + cfx * into * 2.2);
+  const fov = (camera.aspect < 1.1 ? 72 : 64) + Math.min(20, Math.abs(R.vf) * 0.24) + (R.nosOn ? 7 : 0) + push * 14;
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   restFrame(dt); restCamera();
   world.far.position.set(camera.position.x, 0, camera.position.z);
@@ -166,9 +172,11 @@ function roamFrame(dtRaw) {
   weatherFrame(dt); nightFrame(dt); lodUpdate(dt); hillFrame(); nightLifeFrame(dt); passFrame(dt);
   // sound
   const spd = Math.hypot(R.vx, R.vz);
-  Object.assign(R.eng, { rpm: R.rpm, thr: R.thr, shiftT: R.shiftT, nosT: R.nosOn ? 1 : 0, v: spd, slide: spd < 3 ? (R.spin > 0.2 ? 0.6 : 0) : Math.max(R.spin * 0.8, R.keys.hb ? 0.75 : 0, clamp((R.rearSlip - 0.13) / 0.25, 0, 1)) });
+  // what you hear follows how hard the engine works, not only the pedal: with the speed settled it calms down to a hum
+  const work = R.nosOn ? 1 : 0.4 + 0.6 * clamp(R.acc / 3.5, 0, 1); R.hear = (R.hear || 0) + (R.thr * work - (R.hear || 0)) * Math.min(1, dt * (R.thr * work > (R.hear || 0) ? 5 : 2.5));
+  Object.assign(R.eng, { soft: true, rpm: R.ph.idle + (R.rpm - R.ph.idle) * 0.7, thr: R.thr < 0.1 ? Math.min(R.hear, 0.1) : Math.max(0.16, R.hear), shiftT: R.shiftT, nosT: R.nosOn ? 1 : 0, v: spd, slide: spd < 3 ? (R.spin > 0.2 ? 0.6 : 0) : Math.max(R.spin * 0.8, R.keys.hb ? 0.75 : 0, clamp((R.rearSlip - 0.13) / 0.25, 0, 1)) });
   audioUpdate(R.eng, dt); ambienceFrame(dt);
-  roamHud(dt);
+  roamHud(dt); keysFrame(dt);
 }
 const projV = new THREE.Vector3();
 function placeTag(t, x, y, z, maxD) {
@@ -250,6 +258,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'p' || k === 'P') setPhoto(true);
   else if (k === 'c' || k === 'C') roam.camMode = 1 - roam.camMode;
   else if (k === 'h' || k === 'H') cycleHandling();
+  else if (k === 'v' || k === 'V') cycleCarVol();
   else if (k === 'r' || k === 'R') { if (ev.active && ev.lastCp) placeAtCheckpoint(ev.lastCp); else resetToRoad(); }
   else if (k === 'Escape') exitRoam();
   else return;
@@ -258,6 +267,14 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => { if (roam.active && RKEYS[e.key]) { roam.keys[RKEYS[e.key]] = false; if (e.key === 'Shift') roam.keys.nos = false; e.preventDefault(); } }, true);
 window.addEventListener('blur', () => { releaseKeys(); });
 $('roQuit').onclick = exitRoam;
+// loudness of the car: V, or the button in the bar
+const volText = () => { $('roVol').textContent = 'Car sound: ' + (carVol ? Math.round(carVol * 100) + '%' : 'Off'); };
+function cycleCarVol() { carVol = carVol > 0.9 ? 0 : carVol > 0.5 ? 1 : carVol > 0.2 ? 0.6 : 0.3; store.set('carVol', carVol); volText(); showPop($('roVol').textContent.toUpperCase(), 'info'); }
+$('roVol').onclick = (e) => { cycleCarVol(); e.currentTarget.blur(); }; volText();
+// the bar with the keys leaves the picture once you are under way; moving the mouse brings it back
+let keysT = 0; const keysShow = () => { keysT = 5; };
+window.addEventListener('mousemove', keysShow, { passive: true });
+function keysFrame(dt) { keysT -= dt * (Math.abs(roam.vf) > 3 ? 1 : 0.15); $('roam').classList.toggle('clear', keysT <= 0); }
 $('chatIn').addEventListener('blur', () => { if (roam.chat) closeChat(false); });
 
 /* ---- touch controls: hold buttons for driving, tap buttons for actions; shown on touch screens only ---- */

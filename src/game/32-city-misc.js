@@ -22,7 +22,7 @@ function routeBetween(a, b) {
     if (u < 0 || u === b.id) break; done[u] = 1;
     const n = world.nodes[u];
     for (const e of n.edges) {
-      const o = e.a === n ? e.b : e.a, dir = e.a === n ? 1 : -1, w = (e.s1 - e.s0) * (e.type === 'street' ? 1.25 : 1);
+      const o = e.a === n ? e.b : e.a, dir = e.a === n ? 1 : -1, w = (e.s1 - e.s0) * (e.type === 'street' ? 1.25 : 1); if (!canGo(e, dir)) continue;
       if (dist[u] + w < dist[o.id]) { dist[o.id] = dist[u] + w; prev[o.id] = { e, dir, from: u }; }
     }
   }
@@ -58,7 +58,7 @@ function snapToRoad(x, z, h) {
   let best = null, bd = Infinity;
   for (const e of world.edges) for (let s = e.lo + 6; s < e.hi - 6; s += 8) {
     const p = rPoint(e.road, s), d = Math.hypot(p.x - x, p.z - z); if (d >= bd) continue;
-    bd = d; best = { e, s, dir: h === undefined ? 1 : (Math.cos(h) * p.tx + Math.sin(h) * p.tz >= 0 ? 1 : -1) };
+    bd = d; best = { e, s, dir: h === undefined || e.road.oneway ? 1 : (Math.cos(h) * p.tx + Math.sin(h) * p.tz >= 0 ? 1 : -1) };
   }
   return best;
 }

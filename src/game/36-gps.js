@@ -15,7 +15,7 @@ function dijkstraFrom(src, ban) {
     let u = -1, bd = Infinity; for (let i = 0; i < N; i++) if (!done[i] && dist[i] < bd) { bd = dist[i]; u = i; }
     if (u < 0) break; done[u] = 1;
     const n = world.nodes[u];
-    for (const e of n.edges) { if (e === ban) continue; const o = e.a === n ? e.b : e.a, w = dist[u] + edgeW(e); if (w < dist[o.id]) { dist[o.id] = w; prev[o.id] = { e, dir: e.a === n ? 1 : -1, from: u }; } }
+    for (const e of n.edges) { if (e === ban || !canGo(e, e.a === n ? 1 : -1)) continue; const o = e.a === n ? e.b : e.a, w = dist[u] + edgeW(e); if (w < dist[o.id]) { dist[o.id] = w; prev[o.id] = { e, dir: e.a === n ? 1 : -1, from: u }; } }
   }
   return { dist, prev };
 }
@@ -41,13 +41,13 @@ function gpsBuild(x, z, h, y, tx, tz) {
   const A = gpsSnap(x, z, y), B = gpsSnap(tx, tz); if (!A || !B) return null;
   const fwd = Math.cos(h) * A.p.tx + Math.sin(h) * A.p.tz >= 0 ? 1 : -1;
   // leaving the current edge: ahead (to its forward end) or after a U-turn (to the end behind)
-  const exits = [fwd, -fwd].map((d) => ({ d, node: d > 0 ? A.e.b : A.e.a, cost: (d > 0 ? A.e.s1 - A.s : A.s - A.e.s0) + (d === fwd ? 0 : GPS_UTURN) }));
+  const exits = [fwd, -fwd].map((d) => ({ d, node: d > 0 ? A.e.b : A.e.a, cost: (d > 0 ? A.e.s1 - A.s : A.s - A.e.s0) + (d === fwd ? 0 : GPS_UTURN) })).filter((x) => canGo(A.e, x.d));
   // reaching the target edge from either of its ends
-  const ins = [{ node: B.e.a, d: 1, cost: B.s - B.e.s0 }, { node: B.e.b, d: -1, cost: B.e.s1 - B.s }];
+  const ins = [{ node: B.e.a, d: 1, cost: B.s - B.e.s0 }, { node: B.e.b, d: -1, cost: B.e.s1 - B.s }].filter((x) => canGo(B.e, x.d));
   let best = null;
   // same edge, target ahead: straight along it
   // same edge: straight to it, or turn around if it is behind
-  if (A.e === B.e) best = (B.s - A.s) * fwd >= 0 ? { cost: Math.abs(B.s - A.s), pts: edgePts(A.e, A.s, B.s) } : { cost: Math.abs(B.s - A.s) + GPS_UTURN, uturn: true, pts: edgePts(A.e, A.s, B.s) };
+  if (A.e === B.e && (!A.e.road.oneway || B.s > A.s)) best = (B.s - A.s) * fwd >= 0 ? { cost: Math.abs(B.s - A.s), pts: edgePts(A.e, A.s, B.s) } : { cost: Math.abs(B.s - A.s) + GPS_UTURN, uturn: true, pts: edgePts(A.e, A.s, B.s) };
   for (const ex of exits) {
     const D = dijkstraFrom(ex.node, A.e);
     for (const en of ins) {

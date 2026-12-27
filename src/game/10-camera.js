@@ -19,7 +19,7 @@ function setSpin(on) { controls.autoRotate = on; spinBtn.setAttribute('aria-pres
 spinBtn.onclick = () => setSpin(!controls.autoRotate);
 viewsEl.append(spinBtn);
 const qBtn = document.createElement('button'); qBtn.type = 'button'; qBtn.className = 'chip-btn';
-const LOD = { k: 1, ms: 16, t: 0, lock: false, far0: 620, far: 620, R: [0, 0], chunks: 0, on: [0, 0], PIX: 5, basePR: 1, prs: 1, prT: 0 };
+const LOD = { k: 1, ms: 16, t: 0, lock: false, far0: 620, far: 620, R: [0, 0], chunks: 0, on: [0, 0], PIX: 5, basePR: 1, prs: 1, prT: 0, wait: 0, back: 4, up: false };
 function applyQuality() {
   const L = qLevel, dpr = window.devicePixelRatio || 1;
   renderer.setPixelRatio(L === 'high' ? Math.min(dpr, 1.5) : L === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 0.8));

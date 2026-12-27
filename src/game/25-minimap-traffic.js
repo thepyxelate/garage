@@ -8,7 +8,8 @@ function drawWorldMap() {
   g.fillStyle = '#3a2f2c'; g.fillRect((-1000 - MAP.x) * s, (650 - MAP.z) * s, 2000 * s, 55 * s);
   mapRange(g, P, s);
   for (const it of world.mm) if (it.k !== 'road' && it.k !== 'deck') {
-    g.fillStyle = ({ park: '#123020', bld: '#262a3a', isle: '#16261a', hill: '#3b3350', basin: '#2b6f94', tunnel: '#1b3322' })[it.k] || '#171a24';
+    g.fillStyle = ({ park: '#123020', bld: '#262a3a', isle: '#16261a', hill: '#3b3350', basin: '#2b6f94', canal: '#2b6f94', bozor: '#3a1f1a', old: '#2c261c', square: '#4a4030', tunnel: '#1b3322' })[it.k] || '#171a24';
+    if (it.poly) { g.beginPath(); it.poly.forEach(([x, z], i) => { const [a, b] = P(x, z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.fill(); continue; }
     const [x0, z0] = P(it.x0, it.z0); g.fillRect(x0, z0, (it.x1 - it.x0) * s, (it.z1 - it.z0) * s);
   }
   g.lineCap = 'round'; g.lineJoin = 'round';
