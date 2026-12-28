@@ -16,6 +16,7 @@ function renderRoamPicker(p, head, left) {
 
 /* ================= boot ================= */
 net.setTransport(localTransport());
+window.addEventListener('pagehide', () => { if (roam.active) autoSave(); });
 window.ravenNet = net; // the hosted build swaps in the Firebase transport through this
 updateMaterials();
 rebuildCar();
@@ -27,7 +28,7 @@ applyQuality();
 banner.material.map = bannerTexture(); banner.material.needsUpdate = true;
 if (document.fonts && document.fonts.load) {
   Promise.all([document.fonts.load('italic 700 40px "Chakra Petch"'), document.fonts.load('700 40px "Chakra Petch"')]).then(() => {
-    drawVinyl(); drawPlate(); banner.material.map = bannerTexture(); banner.material.needsUpdate = true; invalidate();
+    drawVinyl(true); drawPlate(); banner.material.map = bannerTexture(); banner.material.needsUpdate = true; invalidate();
   }).catch(() => {});
 }
 let first = true, lastT = performance.now(), prevRendered = false;

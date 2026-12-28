@@ -7,35 +7,41 @@ const PXM = 2048 * 0.5 / 4.6;            // canvas px per metre along the car
 const VX = (h, x) => (h * 0.5 + (x + 2.3) / 4.6 * 0.5) * 2048;
 const VY = (y) => 1024 - y * 512;         // side: height above body floor
 const VT = (f) => 0.28 * f * 1024;        // top: |z| / half-width
-const SIDE_SHAPES = {
-  flames: [[[2.3, 0.08], [2.3, 0.52], [1.45, 0.56], [1.05, 0.5], [0.75, 0.56], [0.35, 0.48], [0.05, 0.55], [-0.35, 0.44], [0.0, 0.4], [-0.55, 0.34], [-0.1, 0.3], [-0.75, 0.22], [0.1, 0.18], [0.45, 0.24], [0.6, 0.12], [1.0, 0.18], [1.3, 0.08]]],
-  bolt: [[[2.3, 0.46], [0.85, 0.46], [0.55, 0.32], [-0.65, 0.32], [-0.95, 0.2], [-2.3, 0.2], [-2.3, 0.12], [-0.9, 0.12], [-0.6, 0.24], [0.6, 0.24], [0.9, 0.38], [2.3, 0.38]]],
-  line: [[[2.3, 0.5], [-2.3, 0.5], [-2.3, 0.44], [2.3, 0.44]], [[2.3, 0.415], [-2.3, 0.415], [-2.3, 0.4], [2.3, 0.4]]],
-  twotone: [[[2.4, -0.2], [2.4, 0.3], [-2.4, 0.3], [-2.4, -0.2]]],
-  slash: [[-1.95, 0.85, 0.62], [-1.5, 1.05, 0.66], [-1.0, 1.2, 0.64], [-0.45, 0.95, 0.56], [0.05, 0.7, 0.46]].map(([x0, len, tp]) =>
-    [[x0, 0.1], [x0 + 0.1, 0.1], [x0 + len * 0.5, tp * 0.55], [x0 + len * 0.62, tp * 0.5], [x0 + len + 0.07, tp], [x0 + len * 0.55 + 0.02, tp * 0.72], [x0 + len * 0.42, tp * 0.68], [x0 + len * 0.3, tp * 0.48]])
-};
-function drawVinyl() {
-  const g = vinylCanvas.getContext('2d');
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.fillStyle = cfg.color; g.fillRect(0, 0, 2048, 1024);
-  g.fillStyle = cfg.vinylColor;
+const SIDE_STRIPES = [[0.44, 0.5], [0.4, 0.415]]; // side: from, to (m above the floor)
+const LOW_DECAL = { x: [-0.32, 0.3], y: 0.17, size: 0.125 }; // on a pattern the decal goes small and low on the door
+const lumOf = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
+const rimOf = (c) => { const L = lumOf(c.stickerColor); return Math.abs(lumOf(c.color) - L) > 0.35 ? c.color : L > 0.5 ? '#121316' : '#f2f2f2'; }; // body colour, unless the letters would sink into it
+let vinylKey = '';
+const vinylKeyOf = (c) => JSON.stringify([c.vinyl, ...WRAP_KEYS.map((k) => c[k]), c.raceNum, c.sticker, c.stickerColor, c.model]);
+// the player's car; nothing is drawn again while nothing on it has changed (force: the lettering's font has just loaded)
+function drawVinyl(force) { const key = vinylKeyOf(cfg); if (key === vinylKey && !force) return; vinylKey = key; paintVinyl(vinylCanvas, cfg); vinylTex.needsUpdate = true; }
+// paint the vinyl canvas of any car; a smaller canvas gets the same picture at a lower size
+function paintVinyl(canvas, c) {
+  const g = canvas.getContext('2d'), k = canvas.width / 2048, wrap = WRAPS[c.vinyl];
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.fillStyle = c.color; g.fillRect(0, 0, 2048, 1024);
+  WRAP_ART(g, c);
+  g.fillStyle = c.vinylColor;
   for (const h of [0, 1]) {
-    let shapes = SIDE_SHAPES[cfg.vinyl] || [];
-    if (cfg.vinyl === 'stripes') shapes = SIDE_SHAPES.line;
-    for (const poly of shapes) { g.beginPath(); poly.forEach(([x, y], i) => (i ? g.lineTo(VX(h, x), VY(y)) : g.moveTo(VX(h, x), VY(y)))); g.closePath(); g.fill(); }
-    if (cfg.vinyl === 'checker') for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2 === 0) { const x0 = -2.3 + i * 0.13, y0 = 0.18 + j * 0.13; g.fillRect(VX(h, x0), VY(y0 + 0.13), 0.13 * PXM, 0.13 * 512); }
-    if (cfg.vinyl === 'stripes') for (const [a, b] of [[0.78, 2.3], [-0.82, 0.02], [-2.3, -1.44]]) g.fillRect(VX(h, a), VT(0.1), (b - a) * PXM, VT(0.24) - VT(0.1));
-    if (cfg.sticker) {
-      g.save(); g.fillStyle = cfg.stickerColor;
-      g.font = `italic 700 ${Math.round(0.17 * PXM)}px "Chakra Petch", "Arial Narrow", sans-serif`;
-      g.textBaseline = 'alphabetic';
-      if (h === 0) { g.translate(VX(0, -0.8 + (modelOf(cfg).decalX || 0)), VY(0.36)); g.scale(1, 512 / PXM); }
-      else { g.translate(VX(1, 0.86), VY(0.36)); g.scale(-1, 512 / PXM); }
-      g.fillText(cfg.sticker, 0, 0); g.restore();
+    if (c.vinyl === 'twotone') g.fillRect(h * 1024, VY(0.3), 1024, 1024 - VY(0.3));
+    if (c.vinyl === 'stripes') {
+      for (const [a, b] of SIDE_STRIPES) g.fillRect(h * 1024, VY(b), 1024, (b - a) * 512);
+      for (const [a, b] of [[0.78, 2.3], [-0.82, 0.02], [-2.3, -1.44]]) g.fillRect(VX(h, a), VT(0.1), (b - a) * PXM, VT(0.24) - VT(0.1));
+    }
+    if (c.sticker && c.vinyl !== 'race') { // the race wrap has its own place for it
+      g.save(); g.fillStyle = c.stickerColor;
+      const M = modelOf(c), D = M.decal || (wrap || c.vinyl === 'stripes' ? LOW_DECAL : { x: [-0.8 + (M.decalX || 0), 0.86], y: 0.36, size: 0.17 });
+      g.font = `italic 700 ${Math.round(D.size * PXM)}px "Chakra Petch", "Arial Narrow", sans-serif`;
+      g.textBaseline = 'alphabetic'; g.translate(VX(h, D.x[h]), VY(D.y)); g.scale(h ? -1 : 1, 512 / PXM);
+      if (wrap || c.vinyl === 'twotone') { g.strokeStyle = rimOf(c); g.lineWidth = D.size * PXM * 0.22; g.lineJoin = 'round'; g.strokeText(c.sticker, 0, 0); } // a rim keeps it readable on a pattern
+      g.fillText(c.sticker, 0, 0); g.restore();
     }
   }
-  vinylTex.needsUpdate = true;
+}
+// a car that is not the player's: its own small vinyl texture on the given paint
+function wrapPaint(c, paint) {
+  const canvas = mkCanvas(1024, 512); paintVinyl(canvas, c);
+  const m = paint.clone(); m.map = canvasTex(canvas); m.color.set('#ffffff'); return m;
 }
 
 function carbonTexture() {

@@ -35,16 +35,30 @@ const GLB_CARS = {
 const baseOf = (id) => (GLB_CARS[id] ? GLB_CARS[id].base : id);
 const DEFAULTS = {
   color: '#d42a3c', color2: '#2a6cff', finish: 'gloss', width: 'stock', susp: 'stock', fbumper: 'stock', rbumper: 'stock',
-  skirt: 'stock', hood: 'stock', spoiler: 'none', wingColor: 'carbon', exhaust: 'dual', vinyl: 'none', vinylColor: '#f2f2f2',
+  skirt: 'stock', hood: 'stock', spoiler: 'none', wingColor: 'carbon', exhaust: 'dual', vinyl: 'none', vinylColor: '#f2f2f2', vinylColor2: '#ffb300', vinylColor3: '#f2f2f2', raceNum: 27,
   sticker: 'RAVEN', stickerColor: '#f2f2f2', rimStyle: 'classic', rimSize: 18, rimColor: '#c9ced6', caliper: '#e0262f',
   brakes: 'stock', tint: 'light', neon: 'off', headlight: 'white', taillight: 'red', lightsOn: false,
   roof: 'none', mirrors: 'stock', fenderVents: false, finalDrive: 4.1, ecu: 'balanced', nitroTune: 'balanced',
   engine: 0, turbo: 'none', nitro: 0, gearbox: 'stock', tires: 'street', model: 'raven', custom: false, bov: 'soft'
 };
+// Full-body wraps, drawn in 01-wraps.js: name, one line for the menu, what each pattern colour paints, and ready colour sets
+// (set name, body colour, then the pattern colours).
+const WRAPS = {
+  adras: { name: 'Adras', desc: 'Uzbek ikat cloth with frayed threads, woven into the paint.', slots: ['Cloth', 'Rings', 'Threads'], sets: [['Crimson', '#16203f', '#c2183a', '#f0b32e', '#f4ead6'], ['Emerald', '#f1ece0', '#0f7a5a', '#f0b32e', '#f7f2e6'], ['Violet', '#15151a', '#5a2a9c', '#2ec4b6', '#f4ead6']] },
+  feather: { name: 'Raven feathers', desc: 'A wing opening backwards from the front wheel.', slots: ['Feathers', 'Tips'], sets: [['Night', '#15161c', '#2b2f45', '#36e0d0'], ['Ivory', '#e9e6df', '#c9c2b4', '#b3202c'], ['Amber', '#2a0d3a', '#5a1f7a', '#ffb03a']] },
+  sunset: { name: 'Sunset', desc: 'Halftone fade, a striped sun and palms.', slots: ['Front', 'Middle', 'Rear'], sets: [['Dusk', '#1b1230', '#ff3d8b', '#ff7a45', '#ffc24a'], ['Lagoon', '#062a3a', '#1590c9', '#39d0c8', '#e8f7c8'], ['Candy', '#f2efe8', '#7a3df0', '#ff4fa0', '#ff9a5a']] },
+  race: { name: 'Race team', desc: 'Your number, and your decal text as the team name.', slots: ['Rear and stripe', 'Accent'], sets: [['Blue', '#f2f2f2', '#1546c8', '#ff4326'], ['Gold', '#15161c', '#d9a520', '#f2f2f2'], ['Green', '#f2f2f2', '#0c7a4b', '#ffb300']] },
+  topo: { name: 'Pass map', desc: 'Height lines of the mountain pass all over the body.', slots: ['Front lines', 'Rear lines'], sets: [['Copper', '#1d2b2a', '#ff8a3c', '#f2e3c4'], ['Paper', '#e6e1d3', '#1f4f46', '#c2542a'], ['Aurora', '#1b1c3a', '#5fd0ff', '#f07ad0']] },
+  shard: { name: 'Shards', desc: 'The rear breaks up like glass.', slots: ['Shards', 'Rear end', 'Sparks'], sets: [['Violet', '#d9dce6', '#6d2fd6', '#16122b', '#2ee6d6'], ['Ember', '#15161c', '#e0262f', '#6a0c18', '#ffb03a'], ['Ice', '#1546c8', '#0b1f66', '#050a26', '#f2f2f2']] },
+  girih: { name: 'Girih', desc: 'Eight-pointed stars of glazed tilework.', slots: ['Lines', 'Tiles'], sets: [['Turquoise', '#0e6f7c', '#f0c96a', '#35c3c9'], ['Porcelain', '#efe9dc', '#1c4fa0', '#4fb0d8'], ['Garnet', '#6d1730', '#f0c96a', '#c8334c']] }
+};
+const WRAP_KEYS = ['color', 'vinylColor', 'vinylColor2', 'vinylColor3'];
+const wrapSet = (id, i) => Object.fromEntries(WRAPS[id].sets[i].slice(1).map((hex, k) => [WRAP_KEYS[k], hex]));
+const PLAIN_VINYLS = ['none', 'stripes', 'twotone'];
 const SHOWCASE = {
-  color: '#6d2fd6', color2: '#2a6cff', finish: 'chameleon', width: 'wide', susp: 'stance', fbumper: 'aggr', rbumper: 'diff',
-  skirt: 'carbon', hood: 'vents', spoiler: 'gt', wingColor: 'body', vinyl: 'slash', vinylColor: '#d9dce6', sticker: '',
-  rimStyle: 'six', rimSize: 18, rimColor: '#3a3d45', caliper: '#e0262f', brakes: 'ceramic', neon: '#9b5cff', lightsOn: true,
+  color: '#16203f', color2: '#2a6cff', finish: 'gloss', width: 'wide', susp: 'stance', fbumper: 'aggr', rbumper: 'diff',
+  skirt: 'carbon', hood: 'vents', spoiler: 'gt', wingColor: 'body', vinyl: 'adras', vinylColor: '#c2183a', vinylColor2: '#f0b32e', vinylColor3: '#f4ead6', sticker: '',
+  rimStyle: 'six', rimSize: 18, rimColor: '#3a3d45', caliper: '#e0262f', brakes: 'ceramic', neon: '#ff3da8', lightsOn: true,
   headlight: 'xenon', tint: 'dark', taillight: 'red', roof: 'none', mirrors: 'aero', fenderVents: true, engine: 3, turbo: 'big', nitro: 1, gearbox: 'race', tires: 'slick', exhaust: 'dual'
 };
 const STORE_KEY = 'raven-rs-3d-v1';
@@ -52,12 +66,16 @@ const clean = (o) => {
   const out = { ...DEFAULTS };
   if (o && typeof o === 'object') for (const k of Object.keys(DEFAULTS)) if (o[k] !== undefined && typeof o[k] === typeof DEFAULTS[k]) out[k] = o[k];
   out.sticker = String(out.sticker).slice(0, 14);
+  if (!Object.hasOwn(WRAPS, out.vinyl) && !PLAIN_VINYLS.includes(out.vinyl)) out.vinyl = out.vinyl === 'line' ? 'stripes' : 'none'; // a pattern taken out of the game, from a saved car, a code or an older client
+  for (const k of [...WRAP_KEYS, 'stickerColor']) if (!/^#[0-9a-f]{6}$/i.test(out[k])) out[k] = DEFAULTS[k];
+  out.raceNum = Math.max(0, Math.min(99, Math.round(out.raceNum) || 0));
   if (!MODEL_LIST.some((m) => m[0] === out.model)) out.model = 'raven';
   return out;
 };
 const readStore = () => { try { const r = localStorage.getItem(STORE_KEY); return r ? clean(JSON.parse(r)) : null; } catch (e) { return null; } };
 let cfg = readStore() || clean({ ...DEFAULTS, ...SHOWCASE });
 
+const BODY_COLS = [['#d42a3c', 'Red'], ['#ff6a1a', 'Orange'], ['#f2c230', 'Yellow'], ['#9be22d', 'Lime'], ['#1e9e5a', 'Green'], ['#2ec4e6', 'Cyan'], ['#1f5fd6', 'Blue'], ['#6d2fd6', 'Purple'], ['#ff3da8', 'Pink'], ['#f2f2f2', 'White'], ['#9aa3ad', 'Silver'], ['#4a4f57', 'Graphite'], ['#121316', 'Black'], ['#c9a227', 'Gold']];
 const VINYL_COLS = [['#f2f2f2', 'White'], ['#121316', 'Black'], ['#d9dce6', 'Silver'], ['#2ee6d6', 'Neon cyan'], ['#ff3da8', 'Neon pink'], ['#ffb300', 'Yellow'], ['#e0262f', 'Red'], ['#2a6cff', 'Blue']];
 const KITS = [
   ['Factory', 'Stock bumpers, no wing. Clean slate.', { fbumper: 'stock', rbumper: 'stock', skirt: 'stock', width: 'stock', hood: 'stock', spoiler: 'none', roof: 'none', mirrors: 'stock', fenderVents: false }],
@@ -70,6 +88,8 @@ const KITS = [
 function groupsFor(t) {
   const P = (title, key, opts) => ({ type: 'pills', title, key, opts });
   const S = (title, key, opts) => ({ type: 'swatch', title, key, opts });
+  // the colours of the fitted wrap's sets come first in its lists
+  const W = WRAPS[cfg.vinyl], setCols = (key, list) => { const own = W ? W.sets.map((s) => [s[1 + WRAP_KEYS.indexOf(key)], s[0] + ' set']).filter(([hex], i, a) => a.findIndex((x) => x[0] === hex) === i) : []; return [...own, ...list.filter(([hex]) => !own.some((x) => x[0] === hex))]; };
   if (t === 'kits') return [{ type: 'kits' }];
   if (t === 'body') return [
     P('Front bumper', 'fbumper', [['stock', 'Stock'], ['street', 'Street lip'], ['sport', 'Sport'], ['aggr', 'Aggressive'], ['track', 'Time attack']]),
@@ -87,18 +107,19 @@ function groupsFor(t) {
     P('Mirrors', 'mirrors', [['stock', 'Stock'], ['aero', 'Aero']])
   ];
   if (t === 'paint') return [
-    S('Body color', 'color', [['#d42a3c', 'Red'], ['#ff6a1a', 'Orange'], ['#f2c230', 'Yellow'], ['#9be22d', 'Lime'], ['#1e9e5a', 'Green'], ['#2ec4e6', 'Cyan'], ['#1f5fd6', 'Blue'], ['#6d2fd6', 'Purple'], ['#ff3da8', 'Pink'], ['#f2f2f2', 'White'], ['#9aa3ad', 'Silver'], ['#4a4f57', 'Graphite'], ['#121316', 'Black'], ['#c9a227', 'Gold']]),
+    S('Body color', 'color', setCols('color', BODY_COLS)),
     P('Finish', 'finish', [['gloss', 'Gloss'], ['metal', 'Metallic'], ['mat', 'Matte'], ['pearl', 'Pearl'], ['chameleon', 'Chameleon']]),
     S('Chameleon flip color', 'color2', [['#2a6cff', 'Blue'], ['#2ee6d6', 'Cyan'], ['#9b5cff', 'Violet'], ['#ff3da8', 'Pink'], ['#ffb300', 'Gold'], ['#3bd16f', 'Green']])
   ];
   if (t === 'vinyl') return [
-    P('Pattern', 'vinyl', [['none', 'None'], ['slash', 'Raven slashes'], ['stripes', 'Racing stripes'], ['flames', 'Flames'], ['bolt', 'Lightning'], ['line', 'Side stripe'], ['twotone', 'Two-tone'], ['checker', 'Checkered']]),
-    S('Pattern color', 'vinylColor', VINYL_COLS),
+    P('Pattern', 'vinyl', [['none', 'None', 'Plain paint.'], ...Object.entries(WRAPS).map(([id, w]) => [id, w.name, w.desc]), ['stripes', 'Racing stripes', 'Two stripes over the hood, roof and trunk.'], ['twotone', 'Two-tone', 'The lower half in a second color.']]),
+    ...(W ? [{ type: 'sets', title: 'Color set' }, S('Body color', 'color', setCols('color', BODY_COLS)), ...W.slots.map((title, i) => S(title, WRAP_KEYS[i + 1], setCols(WRAP_KEYS[i + 1], VINYL_COLS)))] : cfg.vinyl !== 'none' ? [S('Pattern color', 'vinylColor', VINYL_COLS)] : []),
+    ...(cfg.vinyl === 'race' ? [{ type: 'number', title: 'Race number' }] : []),
     { type: 'sticker' },
     S('Decal color', 'stickerColor', VINYL_COLS)
   ];
   if (t === 'wheels') return [
-    P('Rim style', 'rimStyle', [['classic', 'Classic'], ['six', 'Six-spoke'], ['mesh', 'Mesh'], ['y', 'Y-spoke'], ['aero', 'Aero'], ['deep', 'Deep dish']]),
+    P('Rim style', 'rimStyle', [['classic', 'Five-spoke'], ['six', 'Twin-spoke'], ['mesh', 'Mesh'], ['y', 'Turbine'], ['aero', 'Aero'], ['deep', 'Deep dish']]),
     P('Size', 'rimSize', [[17, '17"'], [18, '18"'], [19, '19"'], [20, '20"']]),
     S('Rim color', 'rimColor', [['#c9ced6', 'Silver'], ['#3a3d45', 'Gunmetal'], ['#16171b', 'Black'], ['#c9a227', 'Gold'], ['#8c5a2b', 'Bronze'], ['#ededed', 'White'], ['#c8202e', 'Red'], ['#2ec4e6', 'Cyan']]),
     S('Brake caliper', 'caliper', [['#e0262f', 'Red'], ['#ffcc00', 'Yellow'], ['#2a6cff', 'Blue'], ['#3bd16f', 'Green'], ['#ff3da8', 'Pink'], ['#1a1a1a', 'Black']])

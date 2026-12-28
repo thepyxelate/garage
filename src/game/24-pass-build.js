@@ -222,7 +222,7 @@ function passWork() {
   try { let r; do r = F.job.next(); while (!r.done && (hurry || performance.now() < until)); if (!r.done) return; } catch (e) { F.failed = true; console.error('mountain pass', e); return; }
   const show = () => { for (const g of [F.group, wetFx.group]) { g.visible = false; world.group.add(g); } F.ready = true; };
   if (hurry) return show();
-  const rt = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1); let p;
+  const rt = renderer.getRenderTarget(); renderer.setRenderTarget(scenePass.rt); let p;
   try { p = Promise.all([F.group, wetFx.group].map((g) => renderer.compileAsync(g, camera, scene))); } catch (e) { p = Promise.resolve(); } finally { renderer.setRenderTarget(rt); }
   p.then(show, show);
 }

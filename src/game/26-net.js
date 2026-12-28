@@ -1,5 +1,6 @@
 /* ---- other players: a lite, single-mesh-per-material car with an underglow ---- */
-function makeLiteRig(look, color) {
+// wrap: show the car's own vinyl too (real drivers)
+function makeLiteRig(look, color, wrap = false) {
   const c = clean({ ...DEFAULTS, ...look, lightsOn: true });
   if (GLB_CARS[c.model]) {
     const cc = glbCar(c.model);
@@ -9,12 +10,18 @@ function makeLiteRig(look, color) {
   const { car, wheels } = buildCar(c);
   wheels.forEach((w) => car.add(w));
   const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.45, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1, side: THREE.DoubleSide, envMapIntensity: 0.9 });
-  car.traverse((o) => { if (o.isMesh && (o.material === CM.paint || o.material === CM.plain)) o.material = paint; });
+  const vinyl = wrap && c.vinyl !== 'none' ? wrapPaint(c, paint) : paint;
+  car.traverse((o) => { if (o.isMesh && (o.material === CM.paint || o.material === CM.plain)) o.material = o.material === CM.paint ? vinyl : paint; });
   const rig = new THREE.Group(); rig.add(mergeByMaterial(car)); rig.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
+  rig.userData.far = []; rig.traverse((o) => { if (o.isMesh && ![paint, vinyl, CM.glass, CM.tire, CM.tail, CM.head].includes(o.material)) rig.userData.far.push(o); }); // left out at a distance (farParts)
+  if (vinyl !== paint) rig.userData.vinyl = vinyl;
   const gl = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3), new THREE.MeshBasicMaterial({ map: radialTex(), color: new THREE.Color(color).multiplyScalar(0.7), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   gl.rotation.x = -Math.PI / 2; gl.position.y = 0.07; gl.renderOrder = 3; rig.add(gl);
   return rig;
 }
+
+// a car further off than 70 m is drawn without the parts nobody can make out there: brakes, spokes, slats, seats
+function farParts(rig, d) { const F = rig.userData.far, on = d < (rig.userData.farOff ? 64 : 70); if (!F || on === !rig.userData.farOff) return; rig.userData.farOff = !on; for (const o of F) o.visible = on; }
 
 /* ---- multiplayer ----
    Everything about other drivers goes through `net`. Bots publish snapshots as if they came over the network, and
@@ -43,9 +50,9 @@ const net = {
     if (!info || this.players.has(id)) return;
     const p = { id, name: String(info.name || 'Driver').slice(0, 16), color: /^#[0-9a-f]{6}$/i.test(info.color) ? info.color : '#e7e8ee', look: clean({ ...DEFAULTS, ...(info.look || {}), custom: false }), buf: [], rig: null, tag: null, msg: '', msgT: 0, remote: true };
     this.players.set(id, p);
-    if (roam.active && world.built) { p.rig = makeLiteRig(p.look, p.color); p.rig.visible = false; world.group.add(p.rig); tagFor(id); say(p.name + ' joined the city.'); }
+    if (roam.active && world.built) { p.rig = makeLiteRig(p.look, p.color, true); p.rig.visible = false; world.group.add(p.rig); tagFor(id); say(p.name + ' joined the city.'); }
   },
-  leave(id) { const p = this.players.get(id); if (!p || !p.remote) return; if (p.rig && p.rig.parent) p.rig.parent.remove(p.rig); if (p.el) p.el.remove(); this.players.delete(id); },
+  leave(id) { const p = this.players.get(id); if (!p || !p.remote) return; if (p.rig && p.rig.parent) p.rig.parent.remove(p.rig); if (p.rig && p.rig.userData.vinyl) { p.rig.userData.vinyl.map.dispose(); p.rig.userData.vinyl.dispose(); } if (p.el) p.el.remove(); this.players.delete(id); },
   state(id, a) { if (!Array.isArray(a) || a.length < 5 || !a.every(Number.isFinite)) return; this.ingest(id, { t: performance.now() / 1000, x: a[0], z: a[1], y: a[2], h: a[3], v: a[4] }); },
   chatIn(id, text) {
     if (typeof text === 'string' && text.startsWith(MP_TAG)) { mpIn(id, text.slice(MP_TAG.length)); return; }

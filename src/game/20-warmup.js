@@ -2,7 +2,7 @@
 // composer draws into: for the canvas itself they would be different ones, and the right ones would then stop the first frame.
 function compileScene(skip = []) {
   const rt = renderer.getRenderTarget(), kids = scene.children;
-  scene.children = kids.filter((o) => !skip.includes(o)); renderer.setRenderTarget(composer.renderTarget1);
+  scene.children = kids.filter((o) => !skip.includes(o)); renderer.setRenderTarget(scenePass.rt);
   try { return renderer.compileAsync(scene, camera); } finally { scene.children = kids; renderer.setRenderTarget(rt); }
 }
 /* ---- shader warm-up: compile every location and race prop before they are needed ---- */

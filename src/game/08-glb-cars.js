@@ -61,7 +61,7 @@ function onGlbReady(id) {
   if (cfg.model === id && !cfg.custom && !roam.active && !race.active) { rebuildCar(); render(); }
   for (const p of net.players.values()) {
     if (!p.rig || !p.rig.parent || p.look.model !== id) continue;
-    const parent = p.rig.parent, old = p.rig; p.rig = makeLiteRig(p.look, p.color); p.rig.position.copy(old.position); p.rig.rotation.copy(old.rotation); p.rig.visible = old.visible; parent.remove(old); parent.add(p.rig);
+    const parent = p.rig.parent, old = p.rig; p.rig = makeLiteRig(p.look, p.color, p.remote); p.rig.position.copy(old.position); p.rig.rotation.copy(old.rotation); p.rig.visible = old.visible; parent.remove(old); parent.add(p.rig);
   }
 }
 async function importCarFile(file) {
@@ -195,6 +195,24 @@ function rebuildCar() {
   carRig = makeRig(cfg); if (pos) carRig.position.copy(pos); scene.add(carRig);
   renderer.shadowMap.needsUpdate = true; invalidate();
 }
+// Corners shared by neighbouring triangles are stored once (same place, normal and picture coordinates, bit for bit), so the
+// graphics card works each of them out once instead of up to six times.
+function weld(g) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv.array, n = P.length / 3, F = new Float32Array(n * 8), I = new Int32Array(F.buffer);
+  for (let i = 0; i < n; i++) { const o = i * 8; for (let k = 0; k < 3; k++) { F[o + k] = P[i * 3 + k] + 0; F[o + 3 + k] = N[i * 3 + k] + 0; } F[o + 6] = U[i * 2] + 0; F[o + 7] = U[i * 2 + 1] + 0; }
+  let cap = 64; while (cap < n * 2) cap *= 2; const table = new Int32Array(cap).fill(-1), id = new Uint32Array(n); let m = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * 8; let h = 0; for (let k = 0; k < 8; k++) h = Math.imul(h ^ I[o + k], 0x9e3779b1) ^ (h >>> 15);
+    let s = (h ^ (h >>> 13)) & (cap - 1), j;
+    while ((j = table[s]) >= 0) { const q = j * 8; let k = 0; while (k < 8 && I[q + k] === I[o + k]) k++; if (k === 8) break; s = (s + 1) & (cap - 1); }
+    if (j < 0) { j = table[s] = m++; if (j !== i) I.copyWithin(j * 8, o, o + 8); }
+    id[i] = j;
+  }
+  const out = new THREE.BufferGeometry(), p = new Float32Array(m * 3), nn = new Float32Array(m * 3), u = new Float32Array(m * 2);
+  for (let i = 0; i < m; i++) { const o = i * 8; for (let k = 0; k < 3; k++) { p[i * 3 + k] = F[o + k]; nn[i * 3 + k] = F[o + 3 + k]; } u[i * 2] = F[o + 6]; u[i * 2 + 1] = F[o + 7]; }
+  out.setAttribute('position', new THREE.BufferAttribute(p, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); out.setAttribute('uv', new THREE.BufferAttribute(u, 2));
+  out.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(id) : id, 1)); return out;
+}
 // collapse ~200 part meshes into one mesh per material (far fewer draw calls)
 function mergeByMaterial(root) {
   root.updateMatrixWorld(true);
@@ -214,7 +232,7 @@ function mergeByMaterial(root) {
   });
   const out = new THREE.Group();
   for (const [mat, list] of byMat) {
-    const m = new THREE.Mesh(mergeGeometries(list, false), mat);
+    const m = new THREE.Mesh(weld(mergeGeometries(list, false)), mat);
     m.castShadow = true; m.receiveShadow = true; out.add(m);
     list.forEach((g) => g.dispose());
   }

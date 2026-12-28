@@ -12,10 +12,10 @@ import { SIGN_KIND, BILLBOARDS, signAtlas } from '../world/signs.js';
 function lodUpdate(dt) {
   const L = LOD, cam = camera.position;
   if (!L.lock && dt > 0 && !roam.mapOpen) {
-    L.ms += (Math.min(dt, 0.1) * 1000 - L.ms) * 0.06; L.t += dt;
-    if (L.t > 0.5) { L.t = 0; const lo = qLevel === 'low' ? 0.45 : 0.55, hi = qPref === 'eco' ? 0.7 : qLevel === 'low' ? 0.8 : qLevel === 'medium' ? 1 : 1.25; const cap = qPref === 'eco' ? 2 : 1; L.wait -= 0.5; if (L.ms > 21 * cap) { L.k *= 0.94; if (L.up) { L.up = false; L.back = Math.min(60, L.back * 2); } L.wait = L.back; } else if (L.ms < 17.6 * cap && L.wait <= 0) { L.k *= 1.03; L.up = true; } L.k = clamp(L.k, lo, hi); // eco runs at 30 fps on purpose
-      const sc = Math.round(clamp(L.k, 0.6, 1) * 10) / 10, now = performance.now();
-      if (sc !== L.prs && now - L.prT > 2500) { L.prs = sc; L.prT = now; renderer.setPixelRatio(L.basePR * sc); composer.setPixelRatio(renderer.getPixelRatio()); const cv = renderer.domElement; renderer.setSize(cv.clientWidth, cv.clientHeight, false); composer.setSize(cv.clientWidth, cv.clientHeight); }
+    const ms = Math.min(dt * 1000, 100, L.ms * 2.2); L.ms += (ms - L.ms) * (1 - Math.exp(-ms / 270)); L.t += dt; // by time, not by frames: a slow machine must not also be slow to react; one hitch counts for little
+    if (L.t > 0.4) { L.t = 0; const lo = qLevel === 'low' ? 0.45 : 0.55, hi = qPref === 'eco' ? 0.7 : qLevel === 'low' ? 0.8 : qLevel === 'medium' ? 1 : 1.25; const cap = qPref === 'eco' ? 2 : 1; L.wait -= 0.5; if (L.ms > 21 * cap) { L.k *= clamp(Math.sqrt(18 * cap / L.ms), 0.72, 0.95); if (L.up) { L.up = false; L.back = Math.min(60, L.back * 2); } L.wait = L.back; } else if (L.ms < 17.6 * cap && L.wait <= 0) { L.k *= 1.03; L.up = true; } L.k = clamp(L.k, lo, hi); // eco runs at 30 fps on purpose
+      const sc = lodSize(), now = performance.now();
+      if (sc !== L.prs && now - L.prT > (L.ms > 26 * cap ? 350 : 2500)) { if (sc < L.prs) L.ms = Math.max(17, L.ms * (sc / L.prs) ** 2); L.prs = sc; L.prT = now; view.k = sc; sizeScene(); }
     }
   }
   const H = renderer.domElement.height, px = H / (2 * Math.tan(camera.fov * Math.PI / 360) * L.PIX);
