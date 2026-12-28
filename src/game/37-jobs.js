@@ -10,7 +10,7 @@ function jobRoof() {
   body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); // the prop rides on the body; the next frame poses it again
   carRig.position.set(0, 0, 0); carRig.rotation.set(0, 0, 0); carRig.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(carRig), x = (bb.min.x + bb.max.x) / 2 - 0.1;
-  jobRay.set(new THREE.Vector3(x, bb.max.y + 1, 0), new THREE.Vector3(0, -1, 0));
+  jobRay.set(new THREE.Vector3(x, bb.max.y + 1, 0.03), new THREE.Vector3(0, -1, 0)); // just beside the middle: a ray right on the seam of the two body halves slips through
   const hit = jobRay.intersectObject(carRig, true).find((h) => h.object.visible && h.point.y > 0.5);
   carRig.position.copy(pos); carRig.rotation.copy(rot); carRig.updateMatrixWorld(true);
   return { x, y: (hit ? hit.point.y : bb.max.y) + 0.04 };
