@@ -1,6 +1,6 @@
 /* ---- the three beacons of the night chase ----
    Landmarks that light up when you come past them at speed. Each one wakes its part of the city, fills the nitro and throws Sukut back;
-   the third wakes the whole city and wins. Which is next: the one nearest to you. */
+   the third wakes the whole city and wins. Which is next: the one nearest to you; any other counts as well when you come past it. */
 const BEACON = { V: 60 / 3.6, HOLD: 3, R: 170, ALL: 420 }; // least speed, m/s; s that Sukut is held; metres of city one of them wakes; m/s of the light at the end
 const BEACONS = [
   { name: 'NEON CIRCLE', x: CIRCLE.x, z: CIRCLE.z, r: 62 },
@@ -31,12 +31,16 @@ function beaconsFrame(dt) {
     const m = b.beam.material, t = chase.clock, k = b.lit ? 0.75 + 0.9 * Math.exp(-(t - b.lit) * 1.5) : b === n ? 0.5 + 0.18 * Math.sin(t * 3) : 0.16; m.color.set(b.lit ? '#ffcf7a' : '#7fb4ff').multiplyScalar(k * smooth01(chase.k)); b.beam.scale.x = b.beam.scale.z = b.lit ? 1.5 : 1;
   }
   if (!chase.on || ev.phase !== 'run' || suk.mode === 'take' || B.won || !n) return;
-  const v = Math.hypot(R.vx, R.vz), d = Math.hypot(n.x - R.x, n.z - R.z); B.left += dt; chase.hunger = Math.max(0, B.left - B.limit) * 0.5; B.slow -= dt;
+  if (duo.dark) return; const v = Math.hypot(R.vx, R.vz), at = BEACONS.find((b) => !b.lit && Math.hypot(b.x - R.x, b.z - R.z) < b.r); B.left += dt; chase.hunger = Math.max(0, B.left - B.limit) * 0.5; B.slow -= dt;
   if (!roam.wp && (B.retry -= dt) <= 0) { B.retry = 1.5; setWaypoint(n.x, n.z, true); }
-  if (d > n.r || R.y > 9) return;
+  if (!at || R.y > 9) return;
   if (v < BEACON.V) { if (B.slow <= 0) { B.slow = 3; showPop('FASTER! PASS IT AT ' + Math.round(BEACON.V * 3.6) + ' KM/H', 'bad'); } return; }
-  n.lit = chase.clock; R.nos = 1; suk.hold = BEACON.HOLD; chase.hunger = 0; if (audio) try { const t = audio.ctx.currentTime; burst(t, 1.1, 300, 0.6, 0.12, 1600, audio.fx); } catch (e) { /* audio is optional */ }
-  if (beaconsLit() < BEACONS.length) { showPop(n.name + ' · ' + beaconsLit() + ' OF ' + BEACONS.length, 'info'); beaconNext(); return; }
+  beaconWake(at);
+}
+function beaconWake(n, who) { // who: the friend who did it, in a chase for two
+  const B = beacons; n.lit = chase.clock; if (!who) roam.nos = 1; suk.hold = BEACON.HOLD; chase.hunger = 0; if (audio) try { const t = audio.ctx.currentTime; burst(t, 1.1, 300, 0.6, 0.12, 1600, audio.fx); } catch (e) { /* audio is optional */ }
+  if (beaconsLit() < BEACONS.length) { showPop((who ? who.toUpperCase() + ' LIT ' : '') + n.name + ' · ' + beaconsLit() + ' OF ' + BEACONS.length, 'info'); if (!who || n === B.next) beaconNext(); else B.left = 0; return; }
+  if (suk.mode === 'take') { suk.mode = 'hunt'; roam.keys.back = false; } duo.lost = false; duo.dark = 0; // the friend was faster than the night
   B.next = null; clearGps(); B.won = chase.clock; showPop('THE CITY IS AWAKE', 'info');
 }
 // the parts of the city that are awake for good: a floor under the map of light that spreads from the beacon

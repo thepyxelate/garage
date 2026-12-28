@@ -12,7 +12,7 @@ function trackAdd() {
   const R = roam, P = track.p, a = P[P.length - 1], d = a ? Math.hypot(R.x - a.x, R.z - a.z) : 0; if (a && d < 2.5) return;
   if (d > 14) { P.length = 0; if (suk.path === P) suk.path = null; } // a jump back to the road: the path is broken
   P.push({ x: R.x, z: R.z, y: R.y, l: a && d <= 14 ? a.l + d : 0, c: chase.clock, f: chase.fire, no: R.z > GLOW.Z1 - 12 || !!R.air || R.sunk > 0 || !!(R.deck && R.deck.jump) });
-  chase.fire = 0; if (P.length > 1600) P.splice(0, 200);
+  duo.fire += chase.fire; chase.fire = 0; if (P.length > 1600) P.splice(0, 200);
 }
 // the point of a path l metres from its start; paths are lists of { x, z, y, l }
 function pathIdx(P, l) { let a = 0, b = P.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (P[m].l <= l) a = m; else b = m; } return a; }
@@ -93,7 +93,7 @@ function sukutThink(dt) {
   const Q = sukutRoute(S.x, S.z, S.y, S.h, P[to].x, P[to].z, P[to].y); if (Q) sukutOn(Q, 0, 'come');
 }
 function sukutFrame(dt) {
-  const S = suk, C = chase, R = roam; if (!C.on) return;
+  const S = suk, C = chase, R = roam; if (!C.on) return; if (!duoMine()) { duoShow(dt); return; } // in a chase for two the friend's computer may be driving it
   if (S.mode === 'away') { if (ev.time > SUKUT.FIRST && (S.plan -= dt) <= 0) { S.plan = 1; sukutWake(true); } return; }
   S.calm -= dt; S.hold = Math.max(0, S.hold - dt); S.away = S.d > 330 && S.mode === 'come' ? S.away + dt : 0; if (S.away > 5 && !(track.p.length && track.p[track.p.length - 1].no)) { S.away = 0; sukutWake(false); }
   if (S.mode !== 'take') sukutThink(dt);
@@ -118,8 +118,9 @@ function sukutFrame(dt) {
     const x = (_sa[0] + _sb[0] + _sc[0]) / 3 + S.off[0], z = (_sa[1] + _sb[1] + _sc[1]) / 3 + S.off[1], mx = x - S.x, mz = z - S.z; S.y = (_sa[2] + _sb[2] + _sc[2]) / 3 + S.off[2]; S.x = x; S.z = z;
     if (Math.hypot(mx, mz) > 0.02 || S.turn > 0) { let a = (S.turn > 0 ? Math.atan2(_sc[1] - _sa[1], _sc[0] - _sa[0]) : Math.atan2(mz, mx)) - S.h; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; S.h += S.turn > 0 ? clamp(a, -dt * 3, dt * 3) : a * Math.min(1, dt * 7); }
   }
+  if (duo.on) duoFires(true);
   // it has you once it has been at your bumper for a moment
-  if (S.mode === 'hunt') { S.grab = clamp(S.grab + (S.d < SUKUT.GRAB && S.turn <= 0 && S.hold <= 0 && S.calm <= 0 ? dt : -dt * 1.5), 0, SUKUT.HOLD); if (S.grab >= SUKUT.HOLD) chaseTaken(); } else if (S.mode !== 'take') S.grab = 0;
+  if (S.mode === 'hunt') { S.grab = clamp(S.grab + (S.d < SUKUT.GRAB && S.turn <= 0 && S.hold <= 0 && S.calm <= 0 && !duo.dark ? dt : -dt * 1.5), 0, SUKUT.HOLD); if (S.grab >= SUKUT.HOLD) { if (duo.on) duoCaught(); else chaseTaken(); } } else if (S.mode !== 'take') S.grab = 0;
   S.eaten = S.eatTo > S.eaten ? Math.min(S.eatTo, S.eaten + dt * 14) : S.eaten;
   S.hush += (smooth01(1 - (S.d - 35) / 130) - S.hush) * Math.min(1, dt * 2.5);
   sukutShow(dt); sukutMirror();

@@ -1,7 +1,7 @@
 /* ---- online 1v1: challenge another real driver (E), drag strip or street race ----
    Messages ride the room chat as MP_TAG + JSON, addressed with `to` (each transport exposes its own id), so no new
    database paths are needed. inv -> acc | dec | busy, then stg/go (drag tree), fin (finish time), quit. */
-const MP_TAG = '\u0007mp', MP_LABEL = { drag: 'drag race', street: 'street race' };
+const MP_TAG = '\u0007mp', MP_LABEL = { drag: 'drag race', street: 'street race', chase: 'night chase for two' };
 const mp = { pick: null, inv: null, out: null, race: null };
 const myNetId = () => (net.transport && net.transport.id) || '';
 function mpSend(to, msg) { if (net.transport && net.inRoom) net.transport.chat(MP_TAG + JSON.stringify({ ...msg, to })); }
@@ -13,6 +13,7 @@ function mpInvite(m) {
     const from = endNodeOf({ e: sn.e, dir: sn.dir }), to = farFinishNode(); if (!to || !routeBetween(from, to)) { showPop('No route from here, try another street', 'info'); return; }
     Object.assign(data, { e: world.edges.indexOf(sn.e), d: sn.dir, f: world.nodes.indexOf(to) });
   }
+  if (m === 'chase') { const q = duoPlan(); if (!q) { showPop('Get on a road first', 'info'); return; } Object.assign(data, q); }
   mp.out = { to: p.id, name: p.name, m, n, data, until: roamT + 20 };
   mpSend(p.id, { k: 'inv', m, n, ...data });
 }
@@ -25,6 +26,7 @@ function mpAccept() {
 function mpDecline(quiet) { const inv = mp.inv; mp.inv = null; if (inv) mpSend(inv.from, { k: 'dec', n: inv.n }); if (!quiet) showPop('Challenge declined', 'info'); }
 function mpBegin(id, m, n, data, role) {
   const p = net.players.get(id); if (!p) return;
+  if (m === 'chase') { duoStart(p, n, data, role); return; }
   mp.race = { id, m, n, role };
   if (m === 'street') {
     const e = world.edges[data.e], to = world.nodes[data.f]; if (!e || !to) return;
@@ -54,9 +56,11 @@ function mpIn(from, json) {
   if (!m || m.to !== myNetId()) return;
   const p = net.players.get(from), name = p ? p.name : 'Driver';
   if (m.k === 'inv') {
-    if (!roam.active || race.active || ev.active || jobBusy() || mp.inv || mp.out || !MP_LABEL[m.m]) { mpSend(from, { k: 'busy', n: m.n }); return; }
-    mp.inv = { from, name, m: m.m, n: m.n, data: { e: m.e, d: m.d, f: m.f }, until: roamT + 20 };
-    showPop(name + ' wants a ' + MP_LABEL[m.m] + '!', 'info');
+    const both = m.m === 'chase' && !!mp.out && mp.out.m === 'chase' && mp.out.to === from;
+    if (both) { if (myNetId() < from) return; mp.out = null; } // both asked at once: the smaller id is the host
+    if (!roam.active || race.active || (ev.active && !(ev.phase === 'done' && m.m === 'chase')) || jobBusy() || mp.inv || mp.out || !MP_LABEL[m.m]) { mpSend(from, { k: 'busy', n: m.n }); return; }
+    mp.inv = { from, name, m: m.m, n: m.n, data: { e: m.e, d: m.d, f: m.f, s: m.s, p: m.p }, until: roamT + 20 };
+    showPop(name + ' wants a ' + MP_LABEL[m.m] + '!', 'info'); if (both) mpAccept();
     return;
   }
   if (m.k === 'ty') { if (roam.active) thankedBy(name); return; }
@@ -64,6 +68,7 @@ function mpIn(from, json) {
   if ((m.k === 'dec' || m.k === 'busy') && mp.out && mp.out.n === m.n) { showPop(name + (m.k === 'busy' ? ' is busy' : ' declined'), 'info'); mp.out = null; return; }
   if (m.k === 'inv' || !mp.race || mp.race.n !== m.n) { if (mp.inv && mp.inv.n === m.n && m.k === 'quit') mp.inv = null; return; }
   // messages for the race in progress
+  if (duo.on && duo.n === m.n) { if (m.k === 'quit') duoLeft(); return; }
   const o = race.mpOpp && race.mpOpp.n === m.n ? race.mpOpp : null;
   if (o) {
     if (m.k === 'stg') { o.staged = true; mpTryGo(); }
