@@ -251,9 +251,9 @@ window.addEventListener('keydown', (e) => {
   }
   if (roam.mapOpen) { if (k === 'm' || k === 'M' || k === 'Escape') setMap(false); e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (roam.photo) { if (k === 'p' || k === 'P' || k === 'Escape') setPhoto(false); e.preventDefault(); e.stopImmediatePropagation(); return; }
-  if (mp.pick && (k === '1' || k === '2' || k === 'x' || k === 'X' || k === 'Escape')) { if (k === '1') mpInvite('drag'); else if (k === '2') mpInvite('street'); else mp.pick = null; e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (mp.pick && (k === '1' || k === '2' || k === '3' || k === 'x' || k === 'X' || k === 'Escape')) { if (k === '1') mpInvite('drag'); else if (k === '2') mpInvite('street'); else if (k === '3') mpInvite('chase'); else mp.pick = null; e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (mp.inv && (k === 'x' || k === 'X')) { mpDecline(); e.preventDefault(); e.stopImmediatePropagation(); return; }
-  if (ev.phase === 'done' && (k === 'Enter' || k === 'e' || k === 'E')) { closeResult(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (ev.phase === 'done' && (k === 'Enter' || ((k === 'e' || k === 'E') && !mp.inv))) { closeResult(); e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (RKEYS[k]) { roam.keys[RKEYS[k]] = true; e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (e.repeat) return;
   if (k === 'Enter') openChat();

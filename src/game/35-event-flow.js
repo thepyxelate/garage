@@ -200,7 +200,7 @@ function markerHud(dt) {
       if (m.group.children[0].material.opacity !== o) { m.group.children[0].material.opacity = o; m.group.children[1].material.opacity = 0.25 + 0.65 * o; }
       if (d < 8 && Math.abs(m.y - R.y) < 3 && sp < 9) pr = { marker: m, text: JOB_MARKERS[m.def.type] ? JOB_MARKERS[m.def.type]() : TYPE_LABEL[m.def.type] + ': ' + m.def.name + (m.def.type === 'sprint' || m.def.type === 'circuit' ? ' · 3 rivals' : '') };
     }
-    if (!pr && sp < 14) for (const p of net.players.values()) if (p.remote && p.rig && p.rig.visible && p.x !== undefined && Math.hypot(p.x - R.x, p.z - R.z) < 16 && Math.abs((p.y || 0) - R.y) < 3) { pr = { player: p, text: 'Challenge ' + p.name + ' · drag or street race' }; break; }
+    if (!pr && sp < 14) for (const p of net.players.values()) if (p.remote && p.rig && p.rig.visible && p.x !== undefined && Math.hypot(p.x - R.x, p.z - R.z) < 16 && Math.abs((p.y || 0) - R.y) < 3) { pr = { player: p, text: p.name + ' · race or night chase together' }; break; }
     if (!pr && sp < 14) for (const c of veh) if (c.bot && !c.racing && Math.hypot(c.x - R.x, c.z - R.z) < 16 && Math.abs((c.y || 0) - R.y) < 3) { pr = { bot: c, text: 'Challenge ' + net.players.get(c.id).name + ' to a 1v1 sprint' }; break; }
   } else for (const m of markers) m.tag.el.style.display = 'none';
   // online challenges override the normal prompt
@@ -217,7 +217,7 @@ function markerHud(dt) {
     if (pe.dataset.mode !== 'pick') {
       pe.dataset.mode = 'pick'; pe.replaceChildren(); pe.style.pointerEvents = 'auto';
       const b = (label, fn) => { const x = el('button', 'btn'); x.type = 'button'; x.textContent = label; x.style.marginLeft = '10px'; x.onclick = fn; return x; };
-      pe.append(document.createTextNode('Race ' + (net.players.get(mp.pick) || {}).name + ':'), b('1 · Drag', () => mpInvite('drag')), b('2 · Street race', () => mpInvite('street')), b('X · Cancel', () => { mp.pick = null; }));
+      pe.append(document.createTextNode('With ' + (net.players.get(mp.pick) || {}).name + ':'), b('1 · Drag', () => mpInvite('drag')), b('2 · Street race', () => mpInvite('street')), b('3 · Night chase', () => mpInvite('chase')), b('X · Cancel', () => { mp.pick = null; }));
     }
     pe.hidden = false;
   } else {

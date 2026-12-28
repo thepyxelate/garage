@@ -94,6 +94,7 @@ hokazo. Production build'da bu yo'q.
 - Server hech narsani tekshirmaydi, shuning uchun aldashdan himoya yo'q.
 - Yuklangan `.glb` mashinangiz boshqalarga ko'rinmaydi, ular sizni tanlangan oddiy mashinada ko'radi.
 - Shahar poygalari (sprint, aylana, drift) botlar bilan. Boshqa o'yinchining mashinasi yonida **E** bosib 1v1 drag yoki ko'cha poygasiga chaqirish mumkin.
+- Ikki kishilik tungi quvg'in ham shu yerdan boshlanadi (**E**, keyin **3**). Sukutni har doim u quvayotgan o'yinchining kompyuteri hisoblaydi. Ikkala o'yinchida ham o'yinning bir xil versiyasi bo'lishi kerak.
 
 ## GitHub'ga qo'yish
 

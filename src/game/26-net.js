@@ -40,10 +40,10 @@ const net = {
   // about 10 snapshots a second while moving, one a second while parked
   publishState(st) {
     if (!this.transport || !this.inRoom) return;
-    const now = performance.now(), L = this.last, moved = !L || Math.hypot(st.x - L.x, st.z - L.z) > 0.05 || Math.abs(st.h - L.h) > 0.01;
+    const now = performance.now(), L = this.last, moved = !L || Math.hypot(st.x - L.x, st.z - L.z) > 0.05 || Math.abs(st.h - L.h) > 0.01 || duo.on;
     if (now - this.sendT < (moved ? 100 : 1000)) return;
     this.sendT = now; this.last = { x: st.x, z: st.z, h: st.h };
-    this.transport.send([+st.x.toFixed(2), +st.z.toFixed(2), +(st.y || 0).toFixed(2), +st.h.toFixed(3), +st.v.toFixed(1)]);
+    this.transport.send([+st.x.toFixed(2), +st.z.toFixed(2), +(st.y || 0).toFixed(2), +st.h.toFixed(3), +st.v.toFixed(1), ...duoPack()]);
   },
   sendChat(text) { showChat('me', text); if (this.transport && this.inRoom) this.transport.chat(String(text).slice(0, 120)); botsHear(text); },
   join(id, info) {
@@ -53,7 +53,7 @@ const net = {
     if (roam.active && world.built) { p.rig = makeLiteRig(p.look, p.color, true); p.rig.visible = false; world.group.add(p.rig); tagFor(id); say(p.name + ' joined the city.'); }
   },
   leave(id) { const p = this.players.get(id); if (!p || !p.remote) return; if (p.rig && p.rig.parent) p.rig.parent.remove(p.rig); if (p.rig && p.rig.userData.vinyl) { p.rig.userData.vinyl.map.dispose(); p.rig.userData.vinyl.dispose(); } if (p.el) p.el.remove(); this.players.delete(id); },
-  state(id, a) { if (!Array.isArray(a) || a.length < 5 || !a.every(Number.isFinite)) return; this.ingest(id, { t: performance.now() / 1000, x: a[0], z: a[1], y: a[2], h: a[3], v: a[4] }); },
+  state(id, a) { if (!Array.isArray(a) || a.length < 5 || !a.every(Number.isFinite)) return; this.ingest(id, { t: performance.now() / 1000, x: a[0], z: a[1], y: a[2], h: a[3], v: a[4] }); duoIn(id, a); },
   chatIn(id, text) {
     if (typeof text === 'string' && text.startsWith(MP_TAG)) { mpIn(id, text.slice(MP_TAG.length)); return; }
     if (this.players.has(id) && roam.active) showChat(id, String(text).slice(0, 120));
