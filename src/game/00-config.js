@@ -44,11 +44,12 @@ const DEFAULTS = {
   roof: 'none', mirrors: 'stock', fenderVents: false, finalDrive: 4.1, ecu: 'balanced', nitroTune: 'balanced',
   engine: 0, turbo: 'none', nitro: 0, gearbox: 'stock', tires: 'street', model: 'raven', custom: false, bov: 'soft', tuned: false
 };
-// What belongs to one car rather than to the driver: a .glb car keeps its own set, and comes with factoryLook. `tuned` marks a
+// The looks a car comes with (factoryLook); the rest of a build is power, brakes, neon and the like. `tuned` marks a .glb car's
 // build made since these cars can be changed; without it (an old save, code or ghost) the car appears as it was, untouched.
 const PER_CAR = ['color', 'color2', 'finish', 'width', 'susp', 'fbumper', 'rbumper', 'skirt', 'hood', 'spoiler', 'wingColor', 'exhaust', 'vinyl', 'vinylColor', 'vinylColor2', 'vinylColor3', 'sticker', 'stickerColor', 'rimStyle', 'rimSize', 'rimColor', 'caliper', 'tint', 'headlight', 'taillight', 'roof', 'mirrors', 'fenderVents'];
 const pickKeys = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
-const factoryLook = (id) => ({ ...pickKeys(DEFAULTS, PER_CAR), ...(GLB_CARS[id] ? { sticker: '', rimStyle: 'factory', spoiler: 'factory', vinyl: GLB_CARS[id].livery ? 'factory' : 'none', ...GLB_CARS[id].look } : {}), tuned: true });
+const OWN_LOOKS = { ember: { color: '#ff6a1a', sticker: '' }, blackjaw: { color: '#c9a227', sticker: '' }, vanta: { color: '#9be22d', sticker: '' } };
+const factoryLook = (id) => ({ ...pickKeys(DEFAULTS, PER_CAR), ...OWN_LOOKS[id], ...(GLB_CARS[id] ? { sticker: '', rimStyle: 'factory', spoiler: 'factory', vinyl: GLB_CARS[id].livery ? 'factory' : 'none', ...GLB_CARS[id].look } : {}), tuned: true });
 const wingOf = (c) => (c.spoiler === 'factory' ? 'gt' : c.spoiler); // for the numbers: every factory wing is a big one
 // Full-body wraps, drawn in 01-wraps.js: name, one line for the menu, what each pattern colour paints, and ready colour sets
 // (set name, body colour, then the pattern colours).
@@ -95,8 +96,32 @@ const clean = (o) => {
   else if (out.vinyl === 'factory' && !S.livery) out.vinyl = 'none';
   return out;
 };
-const readStore = () => { try { const r = localStorage.getItem(STORE_KEY); return r ? clean(JSON.parse(r)) : null; } catch (e) { return null; } };
-let cfg = readStore() || clean({ ...DEFAULTS, ...SHOWCASE });
+/* ---- the garage: every car keeps its own build, saved in this browser as it is changed ----
+   { last: the car shown, edited: the car changed last, cars: { id: build } }. A car nobody has touched yet is not in it: it comes
+   in its factory look with the power, brakes and neon of the car changed last, so that no car feels slower than the one before. */
+const GARAGE_KEY = 'raven-rs-cars-v1';
+const isCar = (id) => MODEL_LIST.some((m) => m[0] === id);
+function readGarage() {
+  try {
+    const r = JSON.parse(localStorage.getItem(GARAGE_KEY)), out = { last: 'raven', edited: 'raven', cars: {} };
+    if (r && r.cars && typeof r.cars === 'object') {
+      for (const [id] of MODEL_LIST) { const b = r.cars[id]; if (b && typeof b === 'object') out.cars[id] = clean({ ...b, model: id, custom: false }); }
+      const have = Object.keys(out.cars); if (!have.length) return null;
+      out.edited = have.includes(r.edited) ? r.edited : have[0]; out.last = isCar(r.last) ? r.last : out.edited; return out;
+    }
+    const old = JSON.parse(localStorage.getItem(STORE_KEY)); // the single car that "Save my car" kept before
+    if (old && typeof old === 'object') { const c = clean({ ...old, custom: false }); return { last: c.model, edited: c.model, cars: { [c.model]: c } }; }
+  } catch (e) { /* nothing usable was kept */ }
+  return null;
+}
+let canSave = true, myCars = readGarage() || { last: 'raven', edited: 'raven', cars: { raven: clean({ ...DEFAULTS, ...SHOWCASE }) } };
+const buildOf = (id) => myCars.cars[id] || clean({ ...myCars.cars[myCars.edited], ...factoryLook(id), model: id });
+let cfg = { ...buildOf(myCars.last) };
+// Another tab may have changed other cars meanwhile, so each write starts from what is stored now.
+function garageSync() { if (!canSave) return; const g = readGarage(); if (g) myCars = g; }
+function garageWrite() { try { localStorage.setItem(GARAGE_KEY, JSON.stringify(myCars)); canSave = true; } catch (e) { canSave = false; } } // without storage the cars are still kept until the page closes
+function keepCar() { garageSync(); myCars.cars[cfg.model] = { ...cfg, custom: false }; myCars.last = myCars.edited = cfg.model; garageWrite(); }
+function showCar() { garageSync(); myCars.last = cfg.model; garageWrite(); } // only looked at: not a build of its own yet
 
 const BODY_COLS = [['#d42a3c', 'Red'], ['#ff6a1a', 'Orange'], ['#f2c230', 'Yellow'], ['#9be22d', 'Lime'], ['#1e9e5a', 'Green'], ['#2ec4e6', 'Cyan'], ['#1f5fd6', 'Blue'], ['#6d2fd6', 'Purple'], ['#ff3da8', 'Pink'], ['#f2f2f2', 'White'], ['#9aa3ad', 'Silver'], ['#4a4f57', 'Graphite'], ['#121316', 'Black'], ['#c9a227', 'Gold']];
 const VINYL_COLS = [['#f2f2f2', 'White'], ['#121316', 'Black'], ['#d9dce6', 'Silver'], ['#2ee6d6', 'Neon cyan'], ['#ff3da8', 'Neon pink'], ['#ffb300', 'Yellow'], ['#e0262f', 'Red'], ['#2a6cff', 'Blue']];

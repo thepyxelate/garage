@@ -53,19 +53,15 @@ const curGroup = () => curGroups()[nav.g];
 
 function refresh(keys) { updateMaterials(); if (keys.some((k) => !VISUAL_ONLY.includes(k) || (k === 'vinyl' && GLB_CARS[cfg.model]))) rebuildCar(); renderStats(); }
 // A wrap comes with its first colour set, body included. Leaving the wraps brings back the paint from before, unless the body was repainted meanwhile.
-const plainPaint = {}; // per car, see slotOf
+const plainPaint = {}; // per car
 function vinylParts(id) {
-  const from = WRAPS[cfg.vinyl], slot = slotOf(cfg.model), was = plainPaint[slot];
+  const from = WRAPS[cfg.vinyl], slot = cfg.model, was = plainPaint[slot];
   if (WRAPS[id]) { if (!from) plainPaint[slot] = { color: cfg.color, vinylColor: cfg.vinylColor }; return { vinyl: id, ...wrapSet(id, 0) }; }
   if (!from || !was) return { vinyl: id };
   return { vinyl: id, vinylColor: was.vinylColor, color: from.sets.some((s) => s[1] === cfg.color) ? was.color : cfg.color };
 }
-// The four cars of our own share one look, as they always did; each .glb car has its own and gets it back when you return to it.
-const slotOf = (id) => (GLB_CARS[id] ? id : 'own'), carLooks = {};
-function modelParts(id) {
-  const from = slotOf(cfg.model), to = slotOf(id); if (from === to) return { model: id };
-  carLooks[from] = pickKeys(cfg, [...PER_CAR, 'tuned']); return { model: id, ...(carLooks[to] || factoryLook(id)) };
-}
+// each car comes back with its own build (see the garage in 00-config.js); an imported model stays switched on or off
+function modelParts(id) { if (id === cfg.model) return {}; garageSync(); return { ...buildOf(id), custom: cfg.custom }; }
 function applyOption(g, i) {
   const o = optsOf(g)[i]; if (!o) return;
   const parts = g.key === 'vinyl' ? (o.val === cfg.vinyl ? {} : vinylParts(o.val)) : g.key === 'model' ? modelParts(o.val)
@@ -73,9 +69,10 @@ function applyOption(g, i) {
   if (parts) { Object.assign(cfg, parts); refresh(Object.keys(parts)); }
   else if (g.type === 'loc') setLocation(o.val);
   else { cfg[g.key] = o.val; refresh([g.key]); }
+  if (g.key === 'model') showCar(); else if (g.type !== 'loc') keepCar();
 }
 const snapshot = (g) => (g.type === 'loc' ? loc : { ...cfg });
-function restore(g, snap) { if (g.type === 'loc') setLocation(snap); else { cfg = snap; refresh(Object.keys(cfg)); } }
+function restore(g, snap) { if (g.type === 'loc') setLocation(snap); else { cfg = snap; refresh(Object.keys(cfg)); if (g.key === 'model') showCar(); else keepCar(); } }
 
 function enterSection() { nav.level = 1; nav.g = 0; nav.orig = null; if (curGroups().length === 1) enterGroup(); }
 function enterGroup() {
@@ -133,7 +130,7 @@ function renderPicker() {
     left.append(el('div', 'p-name', cfg.sticker || 'No decal'));
     const f = el('div', 'form');
     const inp = el('input'); inp.id = 'sticker'; inp.type = 'text'; inp.maxLength = 14; inp.placeholder = 'Type a name or tag'; inp.value = cfg.sticker; inp.autocomplete = 'off'; inp.setAttribute('aria-label', 'Decal text');
-    inp.oninput = () => { cfg.sticker = inp.value.toUpperCase().slice(0, 14); drawVinyl(); drawPlate(); invalidate(); left.lastChild.textContent = cfg.sticker || 'No decal'; };
+    inp.oninput = () => { cfg.sticker = inp.value.toUpperCase().slice(0, 14); drawVinyl(); drawPlate(); invalidate(); keepCar(); left.lastChild.textContent = cfg.sticker || 'No decal'; };
     f.append(inp, skewBtn('Done', 'primary', () => { back(); render(); }));
     p.append(f);
     if (nav.level === 2) setTimeout(() => inp.focus(), 0);
@@ -143,7 +140,7 @@ function renderPicker() {
     left.append(el('div', 'p-name', String(cfg.raceNum))); head.append(el('div', 'p-desc', 'From 0 to 99.'));
     const f = el('div', 'form');
     const inp = el('input'); inp.id = 'raceNum'; inp.type = 'text'; inp.inputMode = 'numeric'; inp.maxLength = 2; inp.value = cfg.raceNum; inp.autocomplete = 'off'; inp.setAttribute('aria-label', 'Race number');
-    inp.oninput = () => { inp.value = inp.value.replace(/\D/g, ''); if (!inp.value) return; cfg.raceNum = +inp.value; drawVinyl(); invalidate(); left.lastChild.textContent = String(cfg.raceNum); };
+    inp.oninput = () => { inp.value = inp.value.replace(/\D/g, ''); if (!inp.value) return; cfg.raceNum = +inp.value; drawVinyl(); invalidate(); keepCar(); left.lastChild.textContent = String(cfg.raceNum); };
     f.append(inp, skewBtn('Done', 'primary', () => { back(); render(); }));
     p.append(f);
     if (nav.level === 2) setTimeout(() => { inp.focus(); inp.select(); }, 0);
@@ -154,21 +151,20 @@ function renderPicker() {
   if (g.type === 'race') { renderRacePicker(p, head, left); return; }
   if (g.type === 'dyno') { renderDyno(p, head, left); return; }
   if (g.type === 'save') {
-    left.append(el('div', 'p-name', 'Keep your build'));
-    head.append(el('div', 'p-desc', 'Saves stay in this browser. Share a build with its code.'));
+    left.append(el('div', 'p-name', modelName(cfg.model)));
+    head.append(el('div', 'p-desc', canSave ? 'Every car keeps its own build. Changes are saved in this browser by themselves.' : 'This browser blocks saving. Copy the code to keep this build.'));
     const f = el('div', 'form');
     const code = el('input'); code.id = 'code'; code.type = 'text'; code.placeholder = 'Get a code, or paste a friend’s code'; code.autocomplete = 'off'; code.spellcheck = false; code.setAttribute('aria-label', 'Build code');
     f.append(
-      skewBtn('Save my car', 'primary', () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(cfg)); say('Saved. Your car will be here next time.'); } catch (e) { code.value = encode(cfg); say('This browser blocks saving. Copy the code instead.', true); } }),
-      skewBtn('Load saved', '', () => { const c = readStore(); if (c) loadCfg(c, 'Saved car loaded.'); else say('No saved car on this device yet.', true); }),
-      skewBtn('Reset to stock', '', () => loadCfg({ ...DEFAULTS, model: cfg.model }, 'Reset to stock.')),
-      skewBtn('Showcase build', '', () => loadCfg({ ...DEFAULTS, ...SHOWCASE, model: cfg.model }, 'Showcase build loaded.'))
+      skewBtn('Reset to stock', '', () => loadCfg({ ...DEFAULTS, ...factoryLook(cfg.model), model: cfg.model }, 'Reset to stock. Undo brings your build back.')),
+      skewBtn('Showcase build', '', () => loadCfg({ ...DEFAULTS, ...SHOWCASE, model: cfg.model }, 'Showcase build loaded. Undo brings your build back.'))
     );
+    if (undo) f.prepend(skewBtn('Undo', 'primary', undoLoad)); // first in the row: on a phone the message covers the second one
     const f2 = el('div', 'form');
     f2.append(code,
       skewBtn('Get code', '', () => { code.value = encode(cfg); say('Code ready.'); }),
       skewBtn('Copy', '', () => { const v = code.value || encode(cfg); code.value = v; const fb = () => { code.select(); say('Code selected. Press Ctrl+C to copy.'); }; try { navigator.clipboard.writeText(v).then(() => say('Code copied.'), fb); } catch (e) { fb(); } }),
-      skewBtn('Load code', '', () => { try { loadCfg(decode(code.value), 'Car loaded from code.'); } catch (e) { say('That code is not valid. Check that you copied all of it.', true); } })
+      skewBtn('Load code', '', () => { try { loadCfg(decode(code.value), 'Car loaded from code. Undo brings back what was here.'); } catch (e) { say('That code is not valid. Check that you copied all of it.', true); } })
     );
     p.append(f, f2);
     return;
@@ -218,7 +214,14 @@ function renderStats() {
 }
 const encode = (c) => btoa(unescape(encodeURIComponent(JSON.stringify({ ...c, custom: false }))));
 const decode = (s) => JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
-const loadCfg = (c, msg) => { const at = sections()[nav.s][0]; cfg = clean(c); nav.s = Math.max(0, sections().findIndex((s) => s[0] === at)); if (!customCar) cfg.custom = false; updateMaterials(); rebuildCar(); renderStats(); render(); say(msg); };
+// A whole build put on a car replaces the one saved for it, so the last one replaced can be brought back.
+let undo = null; // { cfg: the build shown before, id: the car written over, was: what was saved for it }
+function undoLoad() {
+  const u = undo; garageSync(); if (u.was) myCars.cars[u.id] = u.was; else if (Object.keys(myCars.cars).length > 1) { delete myCars.cars[u.id]; if (myCars.edited === u.id) myCars.edited = myCars.cars[u.cfg.model] ? u.cfg.model : Object.keys(myCars.cars)[0]; }
+  myCars.last = u.cfg.model; garageWrite(); showBuild(u.cfg); undo = null; render(); say(modelName(cfg.model) + ': your build is back.');
+}
+const loadCfg = (c, msg) => { const next = clean(c); garageSync(); undo = { cfg: { ...cfg }, id: next.model, was: myCars.cars[next.model] }; showBuild(next); keepCar(); render(); say(msg); };
+const showBuild = (c) => { const at = sections()[nav.s][0]; cfg = c; nav.s = Math.max(0, sections().findIndex((s) => s[0] === at)); if (!customCar) cfg.custom = false; updateMaterials(); rebuildCar(); renderStats(); };
 
 window.addEventListener('keydown', (e) => {
   if ($('stage').classList.contains('racing') || $('stage').classList.contains('roaming')) return;
