@@ -50,7 +50,7 @@ function challengeBot(c) {
 }
 function interact() {
   if (mp.inv) { mpAccept(); return; }
-  if (ev.active) return;
+  if (ev.active) { if (ev.active.type === 'chase') endEvent(); return; }
   const pr = ev.prompt; if (!pr) return;
   if (pr.marker && JOB_MARKERS[pr.marker.def.type]) { jobToggle(pr.marker.def.type); return; }
   if (jobBusy()) { showPop('Finish the current job first', 'info'); return; }
@@ -61,6 +61,7 @@ function interact() {
     const rivals = veh.filter((c) => c.bot).sort(() => Math.random() - 0.5).slice(0, 3);
     startRaceEvent(def, pr.marker.steps, rivals);
   } else if (def.type === 'drift') startDrift(def);
+  else if (def.type === 'chase') chaseStart(def);
   else if (def.type === 'garage') { roam.spawn = { x: pr.marker.x, z: pr.marker.z, h: pr.marker.h }; exitRoam(); say('Tune your car, then Free roam brings you back to this garage.'); }
   else if (def.type === 'drag') {
     const back = { x: pr.marker.x, z: pr.marker.z, h: pr.marker.h };
@@ -74,19 +75,20 @@ function endEvent(silent) {
   if (ev.mp) { if (!ev.mp.meDone) mpSend(ev.mp.id, { k: 'quit', n: ev.mp.n }); ev.mp = null; mp.race = null; }
   for (const c of ev.racers) { c.racing = false; c.route = null; c.loop = false; c.raceMult = 1; if (c.e) c.vBase = roadSpeed(c.e.type, true) * c.mult; }
   ev.active = null; ev.phase = ''; ev.cps = null; ev.pts = null; ev.racers = [];
-  ev.gates.forEach((g) => { g.visible = false; }); evGhostStop();
+  ev.gates.forEach((g) => { g.visible = false; }); evGhostStop(); chaseStop();
   markers.forEach((m) => { m.group.visible = true; });
   $('roEvent').hidden = true; $('roCount').textContent = '';
   if (silent) $('roResult').hidden = true;
 }
 function closeResult() { ev.phase = ''; $('roResult').hidden = true; endEvent(true); }
 const fmtT = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' + (s < 10 ? '0' : '') : '') + s.toFixed(2); };
-function showResult(title, sub, rows) {
+function showResult(title, sub, rows, more) {
   const r = $('roResult'); r.replaceChildren();
   r.append(el('h2', '', title), el('p', 'sub', sub));
   const dl = el('dl'); for (const [k, v] of rows) dl.append(el('dt', '', k), el('dd', '', v)); r.append(dl);
   const rn = restNote(); if (rn) r.append(rn);
   const row = el('div', 'row');
+  if (more) row.append(skewBtn(more[0], '', more[1]));
   row.append(skewBtn('Continue (Enter)', 'primary', closeResult), skewBtn('Back to garage (Esc)', '', () => { closeResult(); exitRoam(); }));
   r.append(row);
   r.hidden = false; ev.phase = 'done';
@@ -98,6 +100,7 @@ function progressOf(cpIdx, lap, x, z) {
 function eventFrame(dt) {
   if (!ev.active) { ev.gates.forEach((g) => { g.visible = false; }); return; }
   const R = roam, def = ev.active;
+  if (def.type === 'chase') { chaseFrame(dt); return; }
   if (ev.phase === 'count') {
     ev.t -= dt; const n = Math.ceil(ev.t - 0.6);
     $('roCount').textContent = ev.t > 0.6 ? String(n) : 'GO!';
@@ -171,6 +174,7 @@ const GG_WIN = ['Good race! You were close.', 'GG. That build has potential.', '
 function renderEventHud() {
   const def = ev.active, box = $('roEvent'); if (!def) return;
   let parts;
+  if (def.type === 'chase') parts = chaseHud(); else
   if (def.type === 'drift') parts = [def.name.toUpperCase(), 'SCORE ' + Math.round(ev.score).toLocaleString(), 'TIME ' + (ev.phase === 'count' ? def.time : Math.ceil(ev.t))];
   else {
     const R = roam, me = progressOf(ev.next, ev.lap, R.x, R.z);
@@ -228,7 +232,7 @@ function markerHud(dt) {
   const km = (m) => (m > 999 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m');
   if (!(ev.active && ev.cps) && roam.gps && roam.wp) {
     const r = gpsTrack(dt);
-    if (!r) { clearGps(); showPop('ARRIVED', 'info'); }
+    if (!r) { clearGps(); if (!chase.on) showPop('ARRIVED', 'info'); }
     else {
       tgt = r.tgt; dist = r.left;
       label = r.uturn ? 'TURN AROUND · ' + km(dist) : r.turn && r.turn.d < 250 ? (r.turn.right ? '↱ ' : '↰ ') + (r.turn.sharp ? 'SHARP ' : '') + (r.turn.right ? 'RIGHT' : 'LEFT') + ' ' + Math.round(r.turn.d / 10) * 10 + ' m · ' + km(dist) : km(dist);

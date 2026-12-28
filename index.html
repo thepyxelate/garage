@@ -92,6 +92,7 @@
     <div class="ro-arrow" id="roArrow" hidden><i aria-hidden="true"></i><span id="roDist"></span></div>
     <p class="ro-count" id="roCount" aria-live="assertive"></p>
     <p class="ro-chain" id="roChain"></p>
+    <div class="ro-suk" id="roSuk" aria-hidden="true" hidden><i></i><span></span></div>
     <div class="ro-pops" id="roPops" aria-live="polite"></div>
     <p class="ro-prompt" id="roPrompt" hidden></p>
     <div class="ro-fade" id="roFade" aria-hidden="true"></div>
@@ -108,7 +109,7 @@
     <div class="ro-speed" aria-label="Speed and gear"><b id="roKmh">0</b><em id="roGear">1</em><span>KM/H</span><div class="ro-nosrow" id="roNosRow">NOS<i><b id="roNos"></b></i></div></div>
     <div class="ro-pad" id="roPad" aria-label="Touch controls">
       <div class="ro-pad-steer" id="roSteer" role="slider" aria-label="Steering, slide left or right" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-      <div class="ro-pad-acts"><button type="button" class="padbtn sm" data-act="e" aria-label="Start event or job">E</button><button type="button" class="padbtn sm" data-act="g" aria-label="Say Rahmat to a nearby driver">RAHMAT</button><button type="button" class="padbtn sm" data-act="m" aria-label="Map">MAP</button></div>
+      <div class="ro-pad-acts"><button type="button" class="padbtn sm" data-act="e" aria-label="Start event or job">E</button><button type="button" class="padbtn sm" data-act="g" aria-label="Say Rahmat to a nearby driver">RAHMAT</button><button type="button" class="padbtn sm" data-act="m" aria-label="Map">MAP</button><button type="button" class="padbtn sm" id="padBack" data-key="back" aria-label="Look back, hold" hidden>BACK</button></div>
       <div class="ro-pad-pedals">
         <div class="ro-pad-row"><button type="button" class="padbtn nosb" data-key="nos" aria-label="Nitro, hold">NOS</button><button type="button" class="padbtn" data-key="hb" aria-label="Handbrake, hold">HB</button></div>
         <div class="ro-pad-row"><button type="button" class="padbtn" data-key="down" aria-label="Brake and reverse, hold">BRAKE</button><button type="button" class="padbtn gas" data-key="up" aria-label="Gas, hold">GAS</button></div>

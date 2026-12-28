@@ -4,7 +4,7 @@ const roam = { active: false, y: 0, deck: null, rain: false, gps: null, wp: null
 function releaseKeys() { for (const k in roam.keys) roam.keys[k] = false; }
 // -1 full left to 1 full right: the arrow keys, or anything between from the touch slider
 const steerInput = (k) => clamp((k.right ? 1 : 0) - (k.left ? 1 : 0) + (k.turn || 0), -1, 1);
-const RKEYS = { ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ' ': 'hb', Shift: 'nos', n: 'nos', N: 'nos' };
+const RKEYS = { ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ' ': 'hb', Shift: 'nos', n: 'nos', N: 'nos', b: 'back', B: 'back' };
 // Tyre model: sideways force against slip angle. It builds fast, peaks near 9 degrees and then lets go a
 // little, which is what makes a slide progressive instead of the car turning as if on rails.
 const DRIFT_GRIP = 0.62, SPIN_DAMP = 3.5;
@@ -79,7 +79,7 @@ function stepPlayer(dt) {
   } else if (R.gear > 1) R.gear = 1;
   R.thr += ((fwd || rev ? 1 : 0) - R.thr) * Math.min(1, dt * 10);
   // nitro: hold Shift; refills slowly, faster while drifting
-  R.nosOn = !!k.nos && R.nos > 0.02 && (cfg.nitro > 0 || R.infNos) && fwd;
+  R.nosOn = !!k.nos && R.nos > 0.02 && (cfg.nitro > 0 || R.infNos || chase.on) && fwd;
   if (R.infNos) R.nos = 1;
   else if (R.nosOn) R.nos = Math.max(0, R.nos - dt * 0.3); else R.nos = Math.min(1, R.nos + dt * (R.drift ? 0.1 : 0.03));
   // drive force at the rear wheels; past the tyres' limit they spin

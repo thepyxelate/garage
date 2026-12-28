@@ -5,11 +5,11 @@
    Waking: the mainland dozes with its lights turned down. Where you drive they come up, spreading outward from the car, and
    stay up (kept in the browser). Speed, nitro and drifting reach further. There is no clock on it and nothing to lose. */
 const GLOW = { N: 512, HALF: 1000, W: 128, Z1: 700 };
-const glowU = { glowMap: { value: null }, wakeMap: { value: null }, glowK: { value: 0 }, glowShine: { value: 0.3 }, pulse: { value: new THREE.Vector4(0, 0, 0, 60) } };
-const GLOW_FN = ['uniform sampler2D glowMap; uniform sampler2D wakeMap; uniform float glowK; uniform float glowShine; uniform vec4 pulse; varying vec3 vGw;',
+const glowU = { glowMap: { value: null }, wakeMap: { value: null }, glowK: { value: 0 }, glowShine: { value: 0.3 }, pulse: { value: new THREE.Vector4(0, 0, 0, 60) }, wakeR: { value: new THREE.Vector3(0.42, 1, 0) } }; // wakeR: a dozing street, an awake one, the shine of the chase's trail
+const GLOW_FN = ['uniform sampler2D glowMap; uniform sampler2D wakeMap; uniform float glowK; uniform float glowShine; uniform vec4 pulse; uniform vec3 wakeR; varying vec3 vGw; float litHere; float hotHere;',
   'vec3 glowAt( vec2 p ) { vec3 g = texture2D( glowMap, p / 2000.0 + 0.5 ).rgb; return g * g * 4.0; }',
   // how awake the place is, plus the wave of light around the player's car
-  'float wakeAt( vec2 p ) { float w = mix( texture2D( wakeMap, p / 2000.0 + 0.5 ).r, 1.0, step( 700.0, p.y ) ); vec2 d = p - pulse.xy; return mix( 0.42, 1.0, w ) + pulse.z * w * exp( - dot( d, d ) / ( pulse.w * pulse.w ) ); }'].join('\n');
+  'float wakeAt( vec2 p ) { float far = step( 700.0, p.y ); vec2 t = texture2D( wakeMap, p / 2000.0 + 0.5 ).rg * ( 1.0 - far ); litHere = t.r; hotHere = t.g; vec2 d = p - pulse.xy; return mix( mix( wakeR.x, wakeR.y, litHere ), 1.0, far ) + pulse.z * max( litHere, far ) * exp( - dot( d, d ) / ( pulse.w * pulse.w ) ); }'].join('\n');
 const glowVert = (sh) => { Object.assign(sh.uniforms, glowU); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = position;'); };
 function glowRoad(sh) {
   glowVert(sh);
@@ -17,9 +17,10 @@ function glowRoad(sh) {
     '{ float wk = wakeAt( vGw.xz ); vec2 v = vGw.xz - cameraPosition.xz; float vd = length( v ); v /= max( vd, 0.01 );',
     '  float graze = pow( 1.0 - clamp( ( cameraPosition.y - vGw.y ) / max( length( vGw - cameraPosition ), 0.01 ), 0.0, 1.0 ), 3.0 );',
     '  vec3 ahead = glowAt( vGw.xz + v * 7.0 ) + glowAt( vGw.xz + v * 15.0 ) * 0.8 + glowAt( vGw.xz + v * 27.0 ) * 0.6;',
-    '  totalEmissiveRadiance += ( glowAt( vGw.xz ) * diffuseColor.rgb * 3.2 + ahead * graze * glowShine * ( 0.35 + diffuseColor.r * 2.0 ) ) * glowK * wk; }'].join('\n'));
+    '  totalEmissiveRadiance += ( glowAt( vGw.xz ) * diffuseColor.rgb * 3.2 + ahead * graze * glowShine * ( 0.35 + diffuseColor.r * 2.0 ) ) * glowK * wk;',
+    '  totalEmissiveRadiance += mix( vec3( 1.0, 0.52, 0.22 ), vec3( 0.26, 0.66, 1.15 ), hotHere ) * ( 0.05 + diffuseColor.r ) * litHere * litHere * wakeR.z; }'].join('\n'));
 }
-const glowWall = ['{ float wk = wakeAt( vGw.xz ); totalEmissiveRadiance *= mix( 1.0, wk, glowK );',
+const glowWall = ['{ float wk = wakeAt( vGw.xz ); totalEmissiveRadiance *= mix( 1.0, wk, glowK ) * mix( vec3( 1.0 ), vec3( 0.55, 0.88, 1.3 ), hotHere );',
   '  totalEmissiveRadiance += glowAt( vGw.xz ) * diffuseColor.rgb * 1.5 * exp( - max( vGw.y, 0.0 ) / 7.0 ) * glowK * wk * ( 1.0 - step( 0.99, vWin.a ) ); }'].join('\n');
 // geos: the finished chunk geometries with their win attribute (colour, and how much of the surface shines)
 function buildGlow(geos, pools) {
@@ -82,6 +83,7 @@ function wakeFrame(dt) {
   // the wave of light that travels with the car
   const p = glowU.pulse.value, want = (0.25 * clamp(v / 30, 0, 1) + (R.nosOn ? 0.45 : 0) + (R.drift ? 0.4 : 0)) * (R.y > 8 ? 0.4 : 1); W.k += (want - W.k) * Math.min(1, dt * 3);
   p.set(R.x + R.vx * 0.5, R.z + R.vz * 0.5, W.k, 46 + v * 0.7);
+  if (chase.on || chase.k > 0) return; // nothing is woken for good during a chase
   if ((W.t -= dt) > 0) return; const st = 0.1 - W.t; W.t = 0.1;
   const reach = 40 + (R.nosOn || R.drift ? 26 : 0) + v * 0.25; let moved = false;
   if (v > 2 && R.y < 20 && R.z < GLOW.Z1) {
