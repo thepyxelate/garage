@@ -8,7 +8,7 @@ const VX = (h, x) => (h * 0.5 + (x + 2.3) / 4.6 * 0.5) * 2048;
 const VY = (y) => 1024 - y * 512;         // side: height above body floor
 const VT = (f) => 0.28 * f * 1024;        // top: |z| / half-width
 const SIDE_STRIPES = [[0.44, 0.5], [0.4, 0.415]]; // side: from, to (m above the floor)
-const LOW_DECAL = { x: [-0.32, 0.3], y: 0.17, size: 0.125 }; // on a pattern the decal goes small and low on the door
+const LOW_DECAL = { x: [-0.32, 0.3], y: 0.17, size: 0.125 }; // the decal sits small and low on the door
 const lumOf = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
 const rimOf = (c) => { const L = lumOf(c.stickerColor); return Math.abs(lumOf(c.color) - L) > 0.35 ? c.color : L > 0.5 ? '#121316' : '#f2f2f2'; }; // body colour, unless the letters would sink into it
 let vinylKey = '';
@@ -33,7 +33,7 @@ function paintVinyl(canvas, c) {
     }
     if (c.sticker && c.vinyl !== 'race') { // the race wrap has its own place for it
       g.save(); g.fillStyle = c.stickerColor;
-      const M = modelOf(c), D = (Q.whole ? !wrap && c.vinyl !== 'stripes' && { x: [-0.72, 0.72], y: 0.34, size: 0.17 } : M.decal) || (wrap || c.vinyl === 'stripes' ? LOW_DECAL : { x: [-0.8 + (M.decalX || 0), 0.86], y: 0.36, size: 0.17 });
+      const D = Q.whole && !wrap && c.vinyl !== 'stripes' ? { x: [-0.72, 0.72], y: 0.34, size: 0.17 } : LOW_DECAL;
       g.font = `italic 700 ${Math.round(D.size * Q.px)}px "Chakra Petch", "Arial Narrow", sans-serif`;
       g.textBaseline = 'alphabetic'; g.translate(Q.x(h, D.x[h]), VY(D.y)); g.scale(h ? -1 : 1, 512 / Q.px);
       if (wrap || c.vinyl === 'twotone') { g.strokeStyle = rimOf(c); g.lineWidth = D.size * Q.px * 0.22; g.lineJoin = 'round'; g.strokeText(c.sticker, 0, 0); } // a rim keeps it readable on a pattern
@@ -57,7 +57,7 @@ function drawPlate() {
   const g = plateCanvas.getContext('2d');
   g.fillStyle = '#e9e9e4'; g.fillRect(0, 0, 256, 64); g.strokeStyle = '#1b1c20'; g.lineWidth = 4; g.strokeRect(3, 3, 250, 58);
   g.fillStyle = '#16171b'; g.font = 'italic 700 36px "Chakra Petch", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText((cfg.sticker || 'RAVEN RS').slice(0, 10), 128, 34); plateTex.needsUpdate = true;
+  g.fillText((cfg.sticker || modelName(cfg.model).toUpperCase()).slice(0, 10), 128, 34); plateTex.needsUpdate = true;
 }
 function bannerTexture() {
   const c = mkCanvas(1024, 320), g = c.getContext('2d');

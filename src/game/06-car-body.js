@@ -1,11 +1,10 @@
-/* ================= the Raven RS body =================
-   The other cars are lofted from a few profiles and get their parts as boxes. The Raven is one continuous skin: a band
-   that runs round the whole car (nose, flank, tail) from the sill up to the shoulder crease, and a top (hood, shoulders,
-   deck) that starts at that crease, so light breaks along a real line. Arches, flares and air intakes are cut into the
-   skin itself; kits change the skin's own numbers, and splitters, skirts and lips are swept along its lower edge.
+/* ================= car bodies =================
+   One builder for the four cars of our own; their shapes are in 06-car-shapes.js. A body is one continuous skin: a band that
+   runs round the whole car (nose, flank, tail) from the sill up to the shoulder crease, and a top (hood, shoulders, deck) that
+   starts at that crease, so light breaks along a real line. Arches, flares and air intakes are cut into the skin itself; kits
+   change the skin's own numbers, and splitters, skirts and lips are swept along its lower edge.
    Heights are measured from the car's floor (r); the whole body is lifted by the ride height at the end. */
-const buildRaven = (() => {
-  const L = 2.25, XF = 1.4, XR = -1.36, RW = 0.345, CY = 0.2, RA = 0.385, WID = 0.9;
+const BK = (() => {
   const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const mix = (a, b, t) => a + (b - a) * t, hill = (x, w) => Math.exp(-(x * x) / (w * w));
   // a smooth curve through points that never overshoots them (monotone cubic)
@@ -20,39 +19,36 @@ const buildRaven = (() => {
       return (2 * a - 3 * b + 1) * P[i][1] + (a - 2 * b + t) * h * m[i] + (3 * b - 2 * a) * P[i + 1][1] + (a - b) * h * m[i + 1];
     };
   };
-  const plan = curve([[-L, 0.9], [-1.9, 0.965], [-1.3, 1.02], [-0.7, 0.995], [0.2, 0.975], [0.9, 0.985], [1.4, 1], [1.9, 0.955], [L, 0.87]]);
-  const crease = curve([[-L, 0.655], [-1.9, 0.67], [-1.36, 0.668], [-0.6, 0.615], [0.2, 0.592], [0.9, 0.61], [1.4, 0.628], [1.85, 0.55], [L, 0.425]]);
-  const spine = curve([[-L, 0.765], [-2.1, 0.752], [-1.8, 0.748], [-1.3, 0.748], [0, 0.75], [0.9, 0.748], [1.4, 0.703], [1.9, 0.595], [2.12, 0.525], [L, 0.468]]);
-  const sill = curve([[-L, 0.1], [-2.05, 0.035], [-1.8, 0], [1.85, 0], [L, 0.025]]);
-  const tuck = curve([[-0.05, -0.09], [0, -0.06], [0.05, -0.022], [0.1, -0.012], [0.2, -0.034], [0.33, -0.05], [0.46, -0.036], [0.6, 0]]);
-  const noseP = curve([[0, 0.0], [0.07, 0.035], [0.16, 0.03], [0.3, 0.05], [0.38, 0.055], [0.43, 0.035], [0.48, 0]]);
-  const tailP = curve([[0.08, -0.05], [0.2, 0.02], [0.36, 0.04], [0.47, 0.03], [0.52, -0.005], [0.66, 0.0], [0.78, 0.03]]);
-  const roof = curve([[-1.8, 0.72], [-1.5, 0.845], [-1.15, 0.985], [-0.75, 1.085], [-0.35, 1.115], [-0.02, 1.095], [0.25, 1.01], [0.55, 0.885], [0.93, 0.715]]);
-  const cabU = curve([[-1.8, 0.6], [-1.4, 0.75], [-0.9, 0.815], [0, 0.82], [0.6, 0.81], [0.93, 0.79]]);
-
-  // what each front bumper does to the nose: centre intake [half width, bottom, top], side intakes [from, to, bottom, top], splitter reach
-  const FRONT = {
-    stock: { c: [0.5, 0.09, 0.47], s: [0.68, 0.88, 0.1, 0.36], out: 0.02, body: 1 },
-    street: { c: [0.53, 0.09, 0.5], s: [0.68, 0.89, 0.1, 0.4], out: 0.045 },
-    sport: { c: [0.56, 0.08, 0.54], s: [0.68, 0.9, 0.09, 0.46], out: 0.06 },
-    aggr: { c: [0.6, 0.07, 0.6], s: [0.7, 0.92, 0.08, 0.52], out: 0.1, can: 1 },
-    track: { c: [0.64, 0.06, 0.66], s: [0.73, 0.94, 0.07, 0.6], out: 0.15, can: 2 }
-  };
-  const FLARE = { stock: [0.028, 0.028, 0.24], wide: [0.075, 0.105, 0.2], over: [0.04, 0.05, 0.22] };
+  const range = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  return { ss, mix, hill, curve, range };
+})();
+// S: the shape (see SHAPES). The numbers here are shared unless a shape gives its own.
+const BODY_DEFAULTS = {
+  clr: { stock: 0.15, sport: 0.115, stance: 0.08 }, us: 1, vs: 1, // ride height; scale of the vinyl along the car and up the flank
+  bow: [0.27, 1.79, 0.16, 1.75], crown: 5, hump: [0.034, 0.045], dome: [0.014, 0.7, 0.95, 1.75, 2.1], // how far nose and tail are rounded in plan, the hood's curve, the fenders over the wheels, the power dome
+  FLARE: { stock: [0.028, 0.028, 0.24], wide: [0.075, 0.105, 0.2], over: [0.04, 0.05, 0.22] },
+  deck: -1.78, hood: [1.02, 2.02], covers: null, hole: [-1.42, 0.7], // where the trunk lid starts, the hood, other panels that count as hood, the opening under the cabin
+  cab: { f: 0.93, r: -1.8, wf: [0.24, -0.15], wr: [0.1, 0.7, 1.8], lean: 0.4, rail: 0.055, up: [0.23, 0.25] }, // cabin: its ends, how much the screens curve in plan, how the sides lean in
+  dlo: [-1.3, 0.72], lo: 0.1, hi: 0.87, taper: [-1.45, -0.7], header: -0.02, rear: [-1.62, -0.72], pillars: [[-0.47, -0.49, -0.4, -0.42]], // side glass, windscreen top, rear screen
+  sit: [0, 0], mir: 0.62, fin: -0.85, plateR: 0.37, exY: 0.155, tailZ: 1, // seats moved by [x, y], mirrors, antenna, number plate, exhaust height, width of the diffuser and pipes
+  hoodX: 0, hoodTilt: -0.1, roofX: [-0.32, -0.68, -0.79, 0.095, 0.055], roofY: 1.13, roofSp: [-0.62, -0.8], wing: { at: -2.02, shift: 0, k: 1, sink: 0 }, wheelIn: 0, well: [0.42]
+};
+function makeBody(shape) {
+  const { ss, mix, hill, curve, range } = BK, S = { ...BODY_DEFAULTS, ...shape }, { L, XF, XR, RW, CY, RA, WID, plan, crease, spine, sill, tuck, noseP, tailP, roof, cabU, FRONT, FLARE, dome: DM, cab: CB, hump: HP, lo, rear: RG } = S;
 
   return function (c) {
     const car = new THREE.Group(), body = new THREE.Group(); car.add(body);
-    const clr = ({ stock: 0.15, sport: 0.115, stance: 0.08 })[c.susp]; body.position.y = clr;
-    const FB = FRONT[c.fbumper], [aF, aR, aW] = FLARE[c.width], dome = c.hood === 'bulge' ? 0.045 : 0.014;
+    const clr = S.clr[c.susp]; body.position.y = clr;
+    const FB = FRONT[c.fbumper], [aF, aR, aW] = FLARE[c.width], dome = c.hood === 'bulge' ? DM[0] + 0.031 : DM[0];
 
     /* ---- the surface as functions ---- */
     const flare = (x, r) => { let f = 0; for (const [xw, a] of [[XF, aF], [XR, aR]]) f = Math.max(f, a * (1 - ss(RA + 0.02, RA + aW, Math.hypot(x - xw, Math.max(0, r - CY))))); return f; };
     const side = (x, r) => { const y = Math.min(r, crease(x)); return WID * plan(x) + tuck(y * 0.6 / crease(x)) + flare(x, y); };
-    const bow = (x) => (x > 0 ? 0.27 * ss(1.79, L, x) : -0.16 * ss(1.75, L, -x));
+    const bow = (x) => (x > 0 ? S.bow[0] * ss(S.bow[1], L, x) : -S.bow[2] * ss(S.bow[3], L, -x));
     const top = (x, u) => {
       const y0 = crease(x), T = spine(x), a = Math.abs(u);
-      return y0 + (T - y0) * (1 - Math.pow(a, 5)) + 0.034 * hill(x - XF + 0.02, 0.5) * hill(a - 0.8, 0.17) + 0.045 * hill(x - XR - 0.05, 0.62) * hill(a - 0.84, 0.15)
-        + dome * (1 - ss(0.4, 0.5, a)) * ss(0.7, 0.95, x) * (1 - ss(1.75, 2.1, x));
+      return y0 + (T - y0) * (1 - Math.pow(a, S.crown)) + HP[0] * hill(x - XF + 0.02, 0.5) * hill(a - 0.8, 0.17) + HP[1] * hill(x - XR - 0.05, 0.62) * hill(a - 0.84, 0.15)
+        + dome * (1 - ss(0.4, 0.5, a)) * ss(DM[1], DM[2], x) * (1 - ss(DM[3], DM[4], x));
     };
     const topP = (x, u) => [x - bow(x) * Math.abs(u) ** 3, top(x, u), u * side(x, 9)];
     // the band: q runs along the flank from -L to L and goes on round the nose (L..L+1) and the tail (-L..-L-1) to the middle of the car
@@ -63,8 +59,8 @@ const buildRaven = (() => {
     };
     const bandTop = (q) => (Math.abs(q) > L ? top(Math.sign(q) * L, 1 - (Math.abs(q) - L)) : crease(q));
     const cs = (s, tt) => { // the cabin: tt 0..1 is the side from belt to roof rail, 1..2 goes over the roof to the middle
-      const w = s > 0 ? 0.24 * ss(-0.15, 0.93, s) : -0.1 * ss(0.7, 1.8, -s), x = s - w, ub = cabU(x), yb = top(x, ub) - 0.012, zb = ub * side(x, 9);
-      const h = Math.max(0, roof(s) - yb), e = ss(0.93, 0.7, s) * ss(-1.8, -1.55, s), yr = yb + Math.max(0, h - 0.055 * Math.min(1, h / 0.2)) * e, zr = zb - (yr - yb) * 0.4;
+      const w = s > 0 ? CB.wf[0] * ss(CB.wf[1], CB.f, s) : -CB.wr[0] * ss(CB.wr[1], CB.wr[2], -s), x = s - w, ub = cabU(x), yb = top(x, ub) - 0.012, zb = ub * side(x, 9);
+      const h = Math.max(0, roof(s) - yb), e = ss(CB.f, CB.f - CB.up[0], s) * ss(CB.r, CB.r + CB.up[1], s), yr = yb + Math.max(0, h - CB.rail * Math.min(1, h / 0.2)) * e, zr = zb - (yr - yb) * CB.lean;
       if (tt <= 1) return [x, mix(yb, yr, tt), mix(zb, zr, tt) + 0.018 * Math.sin(Math.PI * tt)];
       const u = 2 - tt; return [s - w * u * u, roof(s) - (roof(s) - yr) * Math.pow(Math.abs(u), 2.8), zr * u];
     };
@@ -93,8 +89,8 @@ const buildRaven = (() => {
     const quad = (mat, a, b, d, e, both = true) => { tri(mat, a, b, d); tri(mat, a, d, e); if (both) { tri(mat, flip(a), flip(b), flip(d)); tri(mat, flip(a), flip(d), flip(e)); } };
     const grid = (G, mat, both = true) => { for (let i = 0; i < G.length - 1; i++) for (let j = 0; j < G[i].length - 1; j++) { const m = typeof mat === 'function' ? mat(i, j) : mat; if (m) quad(m, G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1], both); } };
     // vinyl canvas coordinates: the flank and the top have their own areas, as on the other cars
-    const VU = (h, x) => h * 0.5 + (Math.min(2.29, Math.max(-2.29, x)) + 2.3) / 4.6 * 0.5;
-    const paintS = (v, x) => { const t = Math.max(0, v.p[1]) * 0.5; v.uv = [VU(0, x), t]; v.uvL = [VU(1, x), t]; return v; };
+    const VU = (h, x) => h * 0.5 + (Math.min(2.29, Math.max(-2.29, x * S.us)) + 2.3) / 4.6 * 0.5;
+    const paintS = (v, x) => { const t = Math.max(0, v.p[1]) * 0.5 * S.vs; v.uv = [VU(0, x), t]; v.uvL = [VU(1, x), t]; return v; };
     const paintT = (v, x, w) => { const t = 0.72 + 0.28 * (1 - Math.min(1, Math.abs(w))); v.uv = [VU(0, x), t]; v.uvL = [VU(1, x), t]; return v; };
     const lift = (v, d) => ({ ...v, p: v.p.map((k, i) => k + v.n[i] * d) });
     // a patch on a surface between two lists of points (a, b), and a thin line drawn on a surface
@@ -119,7 +115,6 @@ const buildRaven = (() => {
       }
     };
     const sillAt = (q) => sill(Math.min(L, Math.max(-L, q)));
-    const range = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
 
     /* ---- the band ---- */
     const tr = [0, 0.05, 0.11, 0.18, 0.26, 0.35, 0.45, 0.55, 0.65, 0.75, 0.84, 0.92, 0.97, 1];
@@ -162,93 +157,72 @@ const buildRaven = (() => {
       const P = [[xw - RA, 0.0], [xw - RA, CY], ...range(0, 26, 26).slice(1, -1).map((i) => { const a = Math.PI * (1 - i / 26); return [xw + RA * Math.cos(a), CY + RA * Math.sin(a)]; }), [xw + RA, CY], [xw + RA, 0.0]];
       const E = P.map(([x, r]) => { const p = bandP(x, r), d = Math.hypot(x - xw, Math.max(0, r - CY)) || 1, n = [-(x - xw) / d, -Math.max(0, r - CY) / d, 0]; return { p, n }; });
       grid(E.map((v) => [paintS({ ...v }, v.p[0]), paintS({ p: [v.p[0], v.p[1], v.p[2] - 0.045], n: v.n }, v.p[0])]), CM.paint);
-      grid(E.map((v) => [{ p: [v.p[0], v.p[1], v.p[2] - 0.045], n: v.n }, { p: [v.p[0], v.p[1], 0.42], n: v.n }]), CM.well);
-      const cen = { p: [xw, CY, 0.42], n: [0, 0, 1] }; for (let i = 0; i < E.length - 1; i++) { const a = { p: [E[i].p[0], E[i].p[1], 0.42], n: [0, 0, 1] }, b = { p: [E[i + 1].p[0], E[i + 1].p[1], 0.42], n: [0, 0, 1] }; tri(CM.well, cen, a, b); tri(CM.well, flip(cen), flip(a), flip(b)); }
+      const under = (x, r, z) => Math.min(r, top(x, z / side(x, 9)) - 0.015); // a low hood presses the well down
+      grid(E.map((v) => [{ p: [v.p[0], v.p[1], v.p[2] - 0.045], n: v.n }, ...S.well.map((z) => ({ p: [v.p[0], under(v.p[0], v.p[1], z), z], n: v.n }))]), CM.well);
+      const cen = { p: [xw, CY, 0.42], n: [0, 0, 1] }; for (let i = 0; i < E.length - 1; i++) { const [a, b] = [E[i], E[i + 1]].map(({ p }) => ({ p: [p[0], under(p[0], p[1], 0.42), 0.42], n: [0, 0, 1] })); tri(CM.well, cen, a, b); tri(CM.well, flip(cen), flip(a), flip(b)); }
     }
     // floor
     for (const [a, b] of [[-L - 1, XR - RA], [XR + RA, XF - RA], [XF + RA, L + 1]]) grid(st.filter((s) => s.q >= a - 1e-6 && s.q <= b + 1e-6 && s.b < CY - 0.01).map((s) => { const p = bandP(s.q, s.b); return [{ p, n: [0, -1, 0] }, { p: [p[0], p[1], 0], n: [0, -1, 0] }]; }), CM.dark);
 
     /* ---- the top: hood, shoulders, deck ---- */
-    const tx = [...range(-L, -1.78, 8), ...range(-1.7, 0.96, 36), ...range(1.02, 2.02, 16), ...range(2.06, L, 5)], tu = [0, 0.12, 0.24, 0.34, 0.4, 0.44, 0.48, 0.55, 0.64, 0.7, 0.76, 0.82, 0.88, 0.92, 0.955, 0.98, 1];
+    const tx = [...range(-L, S.deck, 8), ...range(S.deck + 0.08, S.hood[0] - 0.06, 36), ...range(S.hood[0], S.hood[1], 16), ...range(S.hood[1] + 0.04, L, 5)], tu = [0, 0.12, 0.24, 0.34, 0.4, 0.44, 0.48, 0.55, 0.64, 0.7, 0.76, 0.82, 0.88, 0.92, 0.955, 0.98, 1];
     const hoodMat = c.hood === 'carbon' || c.hood === 'vents' ? CM.carbon : CM.paint;
-    grid(tx.map((x) => tu.map((u) => paintT(Top(x, u), x, u * 0.98))), (i, j) => (tx[i] > -1.42 && tx[i + 1] < 0.7 && tu[j + 1] <= 0.7 ? null : tx[i] >= 1.01 && tx[i + 1] <= 2.03 && tu[j + 1] <= 0.76 ? hoodMat : CM.paint));
+    grid(tx.map((x) => tu.map((u) => paintT(Top(x, u), x, u * 0.98))), (i, j) => (tx[i] > S.hole[0] && tx[i + 1] < S.hole[1] && tu[j + 1] <= 0.7 ? null : tu[j + 1] <= 0.76 && (S.covers || [S.hood]).some(([a, b]) => tx[i] >= a - 0.01 && tx[i + 1] <= b + 0.01) ? hoodMat : CM.paint));
 
     /* ---- the cabin ---- */
-    const DLO = [-1.3, 0.72], lo = 0.1, hiT = (s) => (s > -0.7 ? 0.87 : mix(lo + 0.02, 0.87, Math.pow(ss(-1.45, -0.7, s), 0.6)));
-    const sx = [...range(-1.8, -1.35, 7), DLO[0], ...range(-1.24, -0.76, 9), -0.72, ...range(-0.66, -0.06, 10), -0.02, ...range(0.04, 0.68, 11), DLO[1], ...range(0.77, 0.93, 4)];
-    const wind = (a, b) => a >= -0.021, rear = (a, b) => a >= -1.62 && b <= -0.719;
+    const DLO = S.dlo, hiT = (s) => (s > S.taper[1] ? S.hi : mix(lo + 0.02, S.hi, Math.pow(ss(S.taper[0], S.taper[1], s), 0.6)));
+    // stations along the cabin: closer together where the shape turns, and one on every line where the material changes
+    const sx = S.sx || (() => { const K = [CB.r, DLO[0], RG[0], RG[1], S.header, DLO[1], CB.f].sort((p, q) => p - q), o = [K[0]]; for (let i = 1; i < K.length; i++) { const d = K[i] - K[i - 1]; if (d < 0.004) continue; const n = Math.max(1, Math.round(d / (K[i] - CB.r < 0.45 ? S.fine || 0.06 : 0.068))); o.push(...range(K[i - 1], K[i], n).slice(1)); } return o; })();
+    const wind = (a) => a >= S.header - 0.001, rear = (a, b) => a >= RG[0] - 0.001 && b <= RG[1] + 0.001;
     const uc = [1, 1.08, 1.12, 1.25, 1.4, 1.6, 1.8, 2], cab = sx.map((s) => [0, lo, null, null, null, 1].map((t, j) => (t === null ? mix(lo, hiT(s), (j - 1) / 3) : t)));
     grid(sx.map((s, i) => cab[i].map((t) => paintS(Cab(s, t), s))), (i, j) => (j >= 1 && j <= 3 && sx[i] >= DLO[0] - 1e-6 && sx[i + 1] <= DLO[1] + 1e-6 ? CM.glass : CM.paint));
     grid(sx.map((s) => uc.map((t) => paintT(Cab(s, t + (t === 1 ? 1e-4 : t === 2 ? -1e-4 : 0)), s, 2 - t))), (i, j) => (uc[j] >= 1.08 && (wind(sx[i], sx[i + 1]) || rear(sx[i], sx[i + 1])) ? (uc[j] < 1.12 ? CM.dark : CM.glass) : CM.paint));
     const dl = range(DLO[0], DLO[1], 24);
     line(Cab, dl.map((s) => [s, lo]), 0.016, CM.dark, 0.003, 1); line(Cab, dl.map((s) => [s, hiT(s)]), 0.016, CM.dark, 0.003, 1);
     line(Cab, [[DLO[1], lo], [DLO[1], hiT(DLO[1])]], 0.05, CM.dark, 0.0035); // mirror triangle
-    patch(Cab, [[-0.47, lo], [-0.49, hiT(-0.5)]], [[-0.4, lo], [-0.42, hiT(-0.4)]], CM.housing, 0.004, 2); // B pillar
-    line(Cab, [[-0.02, 1.08], [-0.02, 1.999]], 0.03, CM.dark, 0.003); line(Cab, [[-0.72, 1.08], [-0.72, 1.999]], 0.03, CM.dark, 0.003);
-    line(Cab, [[0.915, 1.1], [0.915, 1.999]], 0.05, CM.dark, 0.006); // cowl
-    line(Cab, [[0.86, 1.86], [0.8, 1.35]], 0.012, CM.dark, 0.012); // wipers
+    for (const [a, a1, b, b1] of S.pillars) patch(Cab, [[a, lo], [a1, hiT(a1 - 0.01)]], [[b, lo], [b1, hiT(b1 + 0.02)]], CM.housing, 0.004, 2);
+    for (const e of [S.header, RG[1]]) line(Cab, [[e, 1.08], [e, 1.999]], 0.03, CM.dark, 0.003);
+    line(Cab, [[CB.f - 0.015, 1.1], [CB.f - 0.015, 1.999]], 0.05, CM.dark, 0.006); // cowl
+    line(Cab, [[CB.f - 0.07, 1.86], [CB.f - 0.13, 1.35]], 0.012, CM.dark, 0.012); // wipers
 
     /* ---- shut lines ---- */
     const seam = (F, P, w = 0.007) => line(F, P, w, CM.dark, 0.0015);
-    seam(Band, [[0.78, 0.56], [0.83, 0.42], [0.82, 0.25], [0.76, 0.1], [0.7, 0.075], [-0.22, 0.075], [-0.3, 0.12], [-0.4, 0.3], [-0.45, 0.45], [-0.44, 0.598]]); seam(Band, [[0.78, 0.56], [0.76, crease(0.76)]]);
-    seam(Top, [[0.76, 1], [0.72, 0.86]]); seam(Top, [[-0.44, 1], [-0.44, 0.84]]);
-    seam(Top, [[1.02, 0.76], [2.02, 0.76], [2.03, 0.4], [2.03, 0]]);
-    seam(Top, [[-1.78, 0], [-1.78, 0.72], [-2.2, 0.76]]);
-    seam(Band, [[1.79, 0.05], [1.84, 0.3], [1.86, crease(1.86)]]); seam(Band, [[-1.75, 0.05], [-1.82, 0.32], [-1.98, 0.5]]);
-    line(Band, [[-0.35, 0.5], [-0.2, 0.505]], 0.022, CM.dark, 0.003); // flush door handle
-    line(Band, [[-0.92, 0.12], [0.96, 0.12]], 0.01, CM.dark, 0.0015, 40); // sill line
-    disc(Top, -1.22, 0.9, 0.062, CM.dark, 0.0015, 0.056);
-    if (c.fenderVents) for (let k = 0; k < 3; k++) line(Band, [[0.965 - k * 0.05, 0.54], [0.93 - k * 0.05, 0.36 + k * 0.03]], 0.024, CM.well, 0.003);
-    else patch(Band, [[0.985, 0.5], [0.96, 0.4], [0.965, 0.28]], [[0.95, 0.5], [0.9, 0.42], [0.945, 0.3]], CM.well, 0.003);
-
-    /* ---- lamps: a dark blade from the nose round to the fender, a light line on its upper edge, two projectors ---- */
-    const hq = range(1.86, L + 0.56, 26), hu = curve([[1.86, 0.532], [2.05, 0.487], [L, 0.412], [L + 0.25, 0.385], [L + 0.56, 0.345]]), hl = curve([[1.86, 0.52], [2.05, 0.415], [L, 0.315], [L + 0.25, 0.292], [L + 0.56, 0.333]]);
-    patch(Band, hq.map((q) => [q, hu(q)]), hq.map((q) => [q, hl(q)]), CM.housing, 0.004, 4);
-    line(Band, range(1.9, L + 0.54, 26).map((q) => [q, hu(q) - 0.009]), 0.015, CM.head, 0.008, 1);
-    for (const [a, b] of [[L - 0.02, L + 0.1], [L + 0.13, L + 0.25]]) { const m = (q) => mix(hl(q), hu(q), 0.4); line(Band, [[a, m(a)], [b, m(b)]], 0.04, CM.chrome, 0.006, 5); line(Band, [[a + 0.008, m(a)], [b - 0.008, m(b)]], 0.028, CM.head, 0.008, 5); }
-    if (['sport', 'aggr'].includes(c.fbumper)) { const q = L + 1 - (FB.s[0] + FB.s[1]) / 2; line(Band, [[q - 0.07, 0.115], [q + 0.07, 0.105]], 0.016, CM.fog, -0.012); }
-    // tail: one dark strip over the full width, wrapping onto the haunch
-    const tq = range(-L - 1, -2.02, 30), tuR = (q) => 0.628 + (q > -L ? (q + L) * 0.03 : 0), tlR = (q) => (q > -L ? mix(0.545, 0.6, (q + L) / 0.23) : 0.545);
-    patch(Band, tq.map((q) => [q, tuR(q)]), tq.map((q) => [q, tlR(q)]), CM.housing, 0.004, 2);
-    const glow = (a, b, r, w) => line(Band, range(a, b, 14).map((q) => [q, r]), w, CM.tail, 0.008, 1);
-    if (c.taillight === 'led') { glow(-L - 1, -2.06, 0.588, 0.022); } else { glow(-L - 0.58, -2.06, 0.606, 0.016); glow(-L - 0.52, -2.1, 0.568, 0.016); glow(-L - 1, -L - 0.62, 0.588, 0.006); }
-
     /* ---- loose parts ---- */
     const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; body.add(m); return m; };
     const cyl = (r, len, seg = 20) => new THREE.CylinderGeometry(r, r, len, seg);
     const blob = (w, h, d, p = 0.5, a = 16, b = 10) => { const g = new THREE.SphereGeometry(0.5, a, b), P = g.attributes.position, f = (v) => Math.sign(v) * Math.pow(Math.abs(v) * 2, p) / 2; for (let i = 0; i < P.count; i++) P.setXYZ(i, f(P.getX(i)) * w, f(P.getY(i)) * h, f(P.getZ(i)) * d); g.computeVertexNormals(); return g; };
     const slab = (P, th) => { const s = new THREE.Shape(); P.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: th, bevelEnabled: false }); g.translate(0, 0, -th / 2); return g; };
     // interior: a dark tub with a dash, two seats and a wheel
-    add(blob(2.1, 0.36, 1.36, 0.25), CM.interior, -0.3, 0.46, 0); add(blob(0.34, 0.16, 1.24, 0.5), CM.interior, 0.42, 0.7, 0);
-    for (const z of [0.33, -0.33]) { add(blob(0.17, 0.56, 0.44, 0.55), CM.interior, -0.55, 0.8, z, 0, 0, 0.24); add(blob(0.1, 0.13, 0.22, 0.6), CM.interior, -0.64, 1.0, z, 0, 0, 0.2); }
-    add(new THREE.TorusGeometry(0.15, 0.014, 6, 20), CM.interior, 0.18, 0.77, 0.33, 0, Math.PI / 2 - 0.35, 0);
+    const [ix, iy] = S.sit; add(blob(S.tub || 2.1, 0.36, 1.36, 0.25), CM.interior, -0.3 + ix, 0.46 + iy, 0); add(blob(0.34, 0.16, 1.24, 0.5), CM.interior, 0.42 + ix, 0.7 + iy, 0);
+    for (const z of [0.33, -0.33]) { add(blob(0.17, 0.56, 0.44, 0.55), CM.interior, -0.55 + ix, 0.8 + iy, z, 0, 0, 0.24); add(blob(0.1, 0.13, 0.22, 0.6), CM.interior, -0.64 + ix, 1.0 + iy, z, 0, 0, 0.2); }
+    add(new THREE.TorusGeometry(0.15, 0.014, 6, 20), CM.interior, 0.18 + ix, 0.77 + iy, 0.33, 0, Math.PI / 2 - 0.35, 0);
     // mirrors
-    { const aero = c.mirrors === 'aero', m = Cab(0.62, 0.1).p; for (const s of [1, -1]) { add(blob(aero ? 0.13 : 0.15, aero ? 0.06 : 0.095, aero ? 0.2 : 0.19, 0.62), aero ? CM.carbon : CM.plain, m[0] + 0.02, m[1] + (aero ? 0.12 : 0.075), s * (m[2] + (aero ? 0.2 : 0.135)), 0, s * 0.12, 0); add(slab([[-0.035, 0], [0.05, 0], [0.035, 0.02], [-0.02, 0.02]], aero ? 0.22 : 0.12), CM.dark, m[0] + 0.02, m[1] + (aero ? 0.07 : 0.03), s * (m[2] + 0.06), s * (aero ? -0.35 : -0.25)); add(blob(0.012, aero ? 0.045 : 0.07, 0.15, 0.6), CM.chrome, m[0] - (aero ? 0.044 : 0.054), m[1] + (aero ? 0.12 : 0.075), s * (m[2] + (aero ? 0.2 : 0.135)), 0, s * 0.12, 0); } }
-    add(blob(0.17, 0.05, 0.035, 0.8), CM.dark, -0.85, roof(-0.85) + 0.015, 0, 0, 0, 0.2); // antenna fin
-    { const v = Band(-L - 1, 0.36); add(blob(0.02, 0.15, 0.6, 0.35), CM.dark, v.p[0] - 0.001, 0.37, 0); const m = add(new THREE.PlaneGeometry(0.44, 0.11), CM.plate, v.p[0] - 0.013, 0.37, 0, 0, -Math.PI / 2, 0); m.castShadow = false; }
+    { const aero = c.mirrors === 'aero', m = Cab(S.mir, 0.1).p; for (const s of [1, -1]) { add(blob(aero ? 0.13 : 0.15, aero ? 0.06 : 0.095, aero ? 0.2 : 0.19, 0.62), aero ? CM.carbon : CM.plain, m[0] + 0.02, m[1] + (aero ? 0.12 : 0.075), s * (m[2] + (aero ? 0.2 : 0.135)), 0, s * 0.12, 0); add(slab([[-0.035, 0], [0.05, 0], [0.035, 0.02], [-0.02, 0.02]], aero ? 0.22 : 0.12), CM.dark, m[0] + 0.02, m[1] + (aero ? 0.07 : 0.03), s * (m[2] + 0.06), s * (aero ? -0.35 : -0.25)); add(blob(0.012, aero ? 0.045 : 0.07, 0.15, 0.6), CM.chrome, m[0] - (aero ? 0.044 : 0.054), m[1] + (aero ? 0.12 : 0.075), s * (m[2] + (aero ? 0.2 : 0.135)), 0, s * 0.12, 0); } }
+    add(blob(0.17, 0.05, 0.035, 0.8), CM.dark, S.fin, roof(S.fin) + 0.015, 0, 0, 0, 0.2); // antenna fin
+    { const v = Band(-L - 1, S.plateR - 0.01); add(blob(0.02, 0.15, 0.6, 0.35), CM.dark, v.p[0] - 0.001, S.plateR, 0); const m = add(new THREE.PlaneGeometry(0.44, 0.11), CM.plate, v.p[0] - 0.013, S.plateR, 0, 0, -Math.PI / 2, 0); m.castShadow = false; }
 
     // splitter: swept round the nose back to the front arches, longer with each bumper
-    const fp = [...range(L + 1, L + 0.04, 18), ...range(L, 1.8, 10)].map((q) => [q, q > L ? 1 : mix(0.25, 1, ss(1.8, L, q))]);
+    const fp = [...range(L + 1, L + 0.04, 18), ...range(L, L - 0.45, 10)].map((q) => [q, q > L ? 1 : mix(0.25, 1, ss(L - 0.45, L, q))]);
     sweep(fp, [[-0.1, 0.012], [FB.out * 0.85, 0.008], [FB.out, -0.004], [FB.out, -0.016], [-0.1, -0.02]], FB.body ? CM.dark : CM.carbon);
     if (FB.can) for (const s of [1, -1]) for (let k = 0; k < FB.can; k++) { const v = Band(L - 0.03, 0.15 + k * 0.1); add(slab([[-0.14, 0], [0.06, 0.0], [0.03, 0.012], [-0.12, 0.05]], 0.11), CM.carbon, v.p[0] - 0.05, v.p[1], s * (v.p[2] + 0.035), 0, s * 0.35, 0.05); }
-    if (c.fbumper === 'track') { for (const s of [1, -1]) add(cyl(0.006, 0.17, 6), CM.chrome, 2.36, 0.09, s * 0.4, 0, 0, -0.75); add(new THREE.TorusGeometry(0.032, 0.009, 6, 14), CM.hook, 2.265, 0.075, -0.5, Math.PI / 2); }
+    if (c.fbumper === 'track') { for (const s of [1, -1]) add(cyl(0.006, 0.17, 6), CM.chrome, L + 0.11, 0.09, s * 0.4, 0, 0, -0.75); add(new THREE.TorusGeometry(0.032, 0.009, 6, 14), CM.hook, L + 0.015, 0.075, -0.5, Math.PI / 2); }
     // skirts
-    const sk = range(0.985, -0.945, 26), skw = (x) => mix(0.35, 1, ss(0.985, 0.5, x));
+    const s0 = XF - RA - 0.03, s1 = XR + RA + 0.03, sk = range(s0, s1, 26), skw = (x) => mix(0.35, 1, ss(s0, s0 - 0.485, x));
     if (c.skirt === 'stock') sweep(sk.map((x) => [x, 1]), [[-0.05, 0.03], [0.012, 0.028], [0.012, -0.008], [-0.05, -0.012]], CM.dark);
     else { const e = ({ sport: 0.045, carbon: 0.07, aero: 0.095 })[c.skirt], sm = c.skirt === 'sport' ? CM.plain : CM.carbon;
       sweep(sk.map((x) => [x, skw(x)]), [[-0.04, 0.085], [e * 0.45, 0.045], [e, 0.006], [e, -0.014], [-0.06, -0.02]], sm);
-      if (c.skirt === 'aero') for (const s of [1, -1]) add(slab([[-0.16, -0.015], [0.12, -0.015], [0.04, 0.05], [-0.12, 0.13], [-0.17, 0.13]], 0.014), CM.carbon, -0.72, 0.0, s * (WID * plan(-0.7) - 0.06 + e)); }
+      if (c.skirt === 'aero') for (const s of [1, -1]) add(slab([[-0.16, -0.015], [0.12, -0.015], [0.04, 0.05], [-0.12, 0.13], [-0.17, 0.13]], 0.014), CM.carbon, XR + 0.64, 0.0, s * (WID * plan(XR + 0.66) - 0.06 + e)); }
     // tail: diffuser with curved fins
-    const lvl = ['stock', 'clean', 'sport', 'diff', 'track'].indexOf(c.rbumper), dz = [0.5, 0.5, 0.56, 0.62, 0.66][lvl], dx = [0, 0, 0.03, 0.09, 0.16][lvl], dm = lvl > 1 ? CM.carbon : CM.dark;
+    const lvl = ['stock', 'clean', 'sport', 'diff', 'track'].indexOf(c.rbumper), dz = [0.5, 0.5, 0.56, 0.62, 0.66][lvl] * S.tailZ, dx = [0, 0, 0.03, 0.09, 0.16][lvl], dm = lvl > 1 ? CM.carbon : CM.dark;
     if (c.rbumper !== 'clean') {
-      const pr = range(0, 1, 8).map((t) => [mix(-1.78, -2.24 - dx, t), -0.02 + 0.13 * t * t]);
+      const pr = range(0, 1, 8).map((t) => [mix(-L + 0.47, -L + 0.01 - dx, t), -0.02 + 0.13 * t * t]);
       grid(pr.map(([x, y]) => [0, dz].map((z) => ({ p: [x, y, z], n: [-0.3, -0.95, 0] }))), dm); grid(pr.map(([x, y]) => [0, dz].map((z) => ({ p: [x, y + 0.014, z], n: [0.3, 0.95, 0] }))), dm);
       const n = [3, 0, 5, 7, 9][lvl], fh = [0.045, 0, 0.055, 0.07, 0.085][lvl];
-      for (let i = 0; i < n; i++) add(slab([[-1.8, -0.02], ...pr.slice(2), [-2.24 - dx, 0.11 - fh], [-2.12 - dx * 0.7, -0.025 - fh * 0.12]], 0.01), dm, 0, 0, mix(-dz + 0.02, dz - 0.02, n > 1 ? i / (n - 1) : 0.5));
-      if (lvl === 4) { add(blob(0.03, 0.05, 0.14, 0.5), CM.tail, -2.29, 0.2, 0); add(new THREE.TorusGeometry(0.032, 0.009, 6, 14), CM.hook, -2.27, 0.2, 0.42, Math.PI / 2); }
-    } else sweep(range(-L - 1, -1.8, 24).map((q) => [q, 1]), [[-0.08, 0.05], [0.012, 0.04], [0.012, 0], [-0.08, -0.01]], CM.plain);
+      for (let i = 0; i < n; i++) add(slab([[-L + 0.45, -0.02], ...pr.slice(2), [-L + 0.01 - dx, 0.11 - fh], [-L + 0.13 - dx * 0.7, -0.025 - fh * 0.12]], 0.01), dm, 0, 0, mix(-dz + 0.02, dz - 0.02, n > 1 ? i / (n - 1) : 0.5));
+      if (lvl === 4) { add(blob(0.03, 0.05, 0.14, 0.5), CM.tail, -L - 0.04, 0.2, 0); add(new THREE.TorusGeometry(0.032, 0.009, 6, 14), CM.hook, -L - 0.02, 0.2, 0.42, Math.PI / 2); }
+    } else sweep(range(-L - 1, -L + 0.45, 24).map((q) => [q, 1]), [[-0.08, 0.05], [0.012, 0.04], [0.012, 0], [-0.08, -0.01]], CM.plain);
     const ex = ({ single: [0.5], dual: [-0.5, 0.5], quad: [-0.58, -0.42, 0.42, 0.58], center: [-0.07, 0.07] })[c.exhaust], er = c.exhaust === 'quad' ? 0.046 : 0.056;
-    for (const z of ex) { const x = -2.17; add(new THREE.LatheGeometry([[er * 0.86, -0.12], [er, -0.12], [er, 0.09], [er * 0.95, 0.1], [er * 0.86, 0.09], [er * 0.86, -0.12]].map(([r, y]) => new THREE.Vector2(r, y)), 20), CM.chrome, x, 0.155, z, 0, 0, Math.PI / 2); add(new THREE.CircleGeometry(er * 0.88, 18), CM.well, x - 0.02, 0.155, z, 0, -Math.PI / 2, 0); }
+    for (const z0 of ex) { const x = -L + 0.08, z = z0 * S.tailZ; add(new THREE.LatheGeometry([[er * 0.86, -0.12], [er, -0.12], [er, 0.09], [er * 0.95, 0.1], [er * 0.86, 0.09], [er * 0.86, -0.12]].map(([r, y]) => new THREE.Vector2(r, y)), 20), CM.chrome, x, S.exY, z, 0, 0, Math.PI / 2); add(new THREE.CircleGeometry(er * 0.88, 18), CM.well, x - 0.02, S.exY, z, 0, -Math.PI / 2, 0); }
 
     // widebody: bolts along the flare; overfenders: a shell of its own over each arch
     const ring = (xw, d, n) => range(0, n, n).map((i) => { const a = Math.PI * (0.02 + 0.96 * i / n); return [xw + (RA + d) * Math.cos(a), CY + (RA + d) * Math.sin(a)]; });
@@ -262,28 +236,33 @@ const buildRaven = (() => {
     }
 
     // hood parts
-    if (c.hood === 'scoop') { const x = 1.36, y = top(x, 0); add(blob(0.62, 0.13, 0.46, 0.55), CM.plain, x, y + 0.012, 0, 0, 0, -0.1); add(blob(0.05, 0.055, 0.36, 0.45), CM.well, x + 0.29, y + 0.008, 0, 0, 0, -0.1); }
-    if (c.hood === 'vents') for (let k = 0; k < 4; k++) line(Top, [[1.62 - k * 0.09, 0.24], [1.56 - k * 0.09, 0.6]], 0.042, CM.well, 0.004);
-    if (c.hood === 'louvers') for (let k = 0; k < 7; k++) { line(Top, [[1.72 - k * 0.085, 0.2], [1.68 - k * 0.085, 0.64]], 0.05, CM.well, 0.003); line(Top, [[1.74 - k * 0.085, 0.2], [1.7 - k * 0.085, 0.64]], 0.03, CM.plain, 0.014); }
+    const hx = S.hoodX;
+    if (c.hood === 'scoop') { const x = 1.36 + hx, y = top(x, 0); add(blob(0.62, 0.13, 0.46, 0.55), CM.plain, x, y + 0.012, 0, 0, 0, S.hoodTilt); add(blob(0.05, 0.055, 0.36, 0.45), CM.well, x + 0.29, y + 0.008 + 0.29 * (S.hoodTilt + 0.1), 0, 0, 0, S.hoodTilt); }
+    if (c.hood === 'vents') for (let k = 0; k < 4; k++) line(Top, [[1.62 + hx - k * 0.09, 0.24], [1.56 + hx - k * 0.09, 0.6]], 0.042, CM.well, 0.004);
+    if (c.hood === 'louvers') for (let k = 0; k < 7; k++) { line(Top, [[1.72 + hx - k * 0.085, 0.2], [1.68 + hx - k * 0.085, 0.64]], 0.05, CM.well, 0.003); line(Top, [[1.74 + hx - k * 0.085, 0.2], [1.7 + hx - k * 0.085, 0.64]], 0.03, CM.plain, 0.014); }
     // roof parts
-    if (c.roof === 'scoop') { add(blob(0.56, 0.12, 0.34, 0.6), CM.plain, -0.32, 1.13, 0); add(blob(0.05, 0.06, 0.26, 0.45), CM.well, -0.06, 1.13, 0, 0, 0, -0.1); }
-    if (c.roof === 'vortex') for (let i = 0; i < 7; i++) { const z = -0.42 + i * 0.14; add(slab([[-0.08, 0], [0.05, 0], [-0.07, 0.05]], 0.007), CM.dark, -0.68, roof(-0.68) - 0.055 * Math.abs(z / 0.5) ** 2.8, z, 0, z > 0 ? 0.2 : -0.2, 0); }
-    if (c.roof === 'louvers') for (let k = 0; k < 8; k++) line(Cab, [[-0.79 - k * 0.095, 1.13], [-0.79 - k * 0.095, 1.999]], 0.055, CM.dark, 0.016);
+    const [r0, r1, r2, r3, r4] = S.roofX;
+    if (c.roof === 'scoop') { add(blob(0.56, 0.12, 0.34, 0.6), CM.plain, r0, S.roofY, 0); add(blob(0.05, 0.06, 0.26, 0.45), CM.well, r0 + 0.26, S.roofY, 0, 0, 0, -0.1); }
+    if (c.roof === 'vortex') for (let i = 0; i < 7; i++) { const z = -0.42 + i * 0.14; add(slab([[-0.08, 0], [0.05, 0], [-0.07, 0.05]], 0.007), CM.dark, r1, roof(r1) - CB.rail * Math.abs(z / 0.5) ** 2.8, z, 0, z > 0 ? 0.2 : -0.2, 0); }
+    if (c.roof === 'louvers') for (let k = 0; k < 8; k++) line(Cab, [[r2 - k * r3, 1.13], [r2 - k * r3, 1.999]], r4, CM.dark, 0.016);
 
     /* ---- wings ---- */
     const wm = c.wingColor === 'body' ? CM.plain : CM.carbon;
     // a blade grown out of the rear edge of a surface: F(u) gives [front point, how far back, how high] at each width
     const lip = (F, mat) => { const V = range(0, 1, 18).map((u) => F(u)), P = V.map(({ f, b, h }) => [f, [mix(f[0], b[0], 0.55), mix(f[1], b[1], 0.55) + h * 0.3, mix(f[2], b[2], 0.55)], [b[0], b[1] + h, b[2]], [b[0] + 0.004, b[1] + h - 0.014, b[2]], [b[0] + 0.05, b[1] - 0.02, b[2]]]); for (let j = 0; j < 4; j++) grid(P.map((r) => [j, j + 1].map((k) => { const a = r[j], b = r[j + 1], n = [a[1] - b[1], b[0] - a[0], 0], l = Math.hypot(...n) || 1, s = j < 2 ? (n[1] < 0 ? -1 : 1) : (n[0] > 0 ? -1 : 1); return { p: r[k], n: n.map((v) => v * s / l) }; })), mat); };
-    const deck = (h, back) => lip((u) => { const k = 1 - 0.55 * u ** 4, w = u * 0.965, f = topP(-2.0, w), b = topP(-L, w); return { f: [f[0], f[1] - 0.003, f[2]], b: [b[0] - back * k, b[1], b[2]], h: h * k }; }, CM.plain);
-    if (c.spoiler === 'lip') deck(0.035, 0.03); if (c.spoiler === 'duck') deck(0.095, 0.055);
-    if (c.spoiler === 'roof') lip((u) => { const f = cs(-0.62, 2 - u * 0.96), b = cs(-0.8, 2 - u * 0.96); return { f: [f[0], f[1] - 0.003, f[2]], b: [b[0] - 0.08, b[1] + 0.01, b[2]], h: 0.03 }; }, CM.plain);
-    if (['gt', 'swan', 'tri'].includes(c.spoiler)) body.add(wingGroup(c.spoiler, wm, top(-2.02, 0.4)));
+    const deck = (h, back) => lip((u) => { const k = 1 - 0.55 * u ** 4, w = u * 0.965, f = topP(-L + 0.25, w), b = topP(-L, w); return { f: [f[0], f[1] - 0.003, f[2]], b: [b[0] - back * k, b[1], b[2]], h: h * k }; }, CM.plain);
+    const [ra, rb] = S.roofSp, eave = (h, back) => lip((u) => { const f = cs(ra, 2 - u * 0.96), b = cs(rb, 2 - u * 0.96); return { f: [f[0], f[1] - 0.003, f[2]], b: [b[0] - back, b[1] + 0.01, b[2]], h }; }, CM.plain);
+    if (S.hatch) { const e = { none: S.hatch, lip: [0.012, 0.13], duck: [0.05, 0.15], roof: [0.03, 0.24] }[c.spoiler]; if (e) eave(...e); } // a hatch has no trunk: everything sits on the end of its roof
+    else { if (c.spoiler === 'lip') deck(0.035, 0.03); if (c.spoiler === 'duck') deck(0.095, 0.055); if (c.spoiler === 'roof') eave(0.03, 0.08); }
+    if (['gt', 'swan', 'tri'].includes(c.spoiler)) body.add(wingGroup(c.spoiler, wm, (S.hatch ? roof(S.wing.at) : top(S.wing.at, 0.4)) - S.wing.sink, S.wing.shift, S.wing.k));
+
+    S.draw({ c, FB, Band, Top, Cab, line, patch, dense, disc, seam, grid, add, blob, slab, cyl, sweep, side, top, cs, L, lo, hiT, CY, RA, XF, XR });
 
     for (const [mat, k] of buf) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(k.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(k.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(k.u, 2)); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; body.add(m); }
 
     // wheels sit flush with the arch edge
-    const wheels = [], inset = ({ stock: 0.022, sport: 0.012, stance: 0.0 })[c.susp] - (c.width === 'over' ? 0.055 : 0);
+    const wheels = [], inset = ({ stock: 0.022, sport: 0.012, stance: 0.0 })[c.susp] - (c.width === 'over' ? 0.055 : 0) + S.wheelIn;
     for (const xw of [XF, XR]) for (const s of [1, -1]) { const w = buildWheel(c, xw > 0, RW); w.position.set(xw, RW, s * (bandP(xw, CY + RA)[2] - inset - 0.12)); if (s < 0) w.rotation.y = Math.PI; w.userData.side = s; wheels.push(w); }
-    return { car, clr, wheels, dims: { front: L + 0.05, rear: -L - 0.04, xf: XF, xr: XR, r: RW, exY: clr + 0.155, exZ: 0.5 } };
+    return { car, clr, wheels, dims: { front: L + 0.05, rear: -L - 0.04, xf: XF, xr: XR, r: RW, exY: clr + S.exY, exZ: 0.5 * S.tailZ } };
   };
-})();
+}
