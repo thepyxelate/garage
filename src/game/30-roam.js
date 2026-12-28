@@ -22,7 +22,7 @@ async function startRoam(spawn) {
   document.documentElement.style.setProperty('--accent', '#ff5fa8'); document.documentElement.style.setProperty('--accent-ink', '#1d0010');
   Object.assign(R, { active: true, x: sp.x, z: sp.z, h: sp.h, vx: 0, vz: 0, vf: 0, vl: 0, yr: 0, steer: 0, gear: 1, rpm: 950, shiftT: 0, thr: 0, nos: 1, drift: false, sa: 0, slide: 0, scrape: 0, wall: null, yr: 0, spin: 0, rearSlip: 0, slipA: 0, liftT: 0, acc: 0, lat: 0, keys: {}, camH: sp.h, shake: 0, chat: false, deck: null, y: 0, slopeF: 0, air: null, sunk: 0, boost: 0, photo: false, mapOpen: false });
   deckUpdate();
-  night.n = -1; restReset(); R.squat = 0; R.roll = 0;
+  night.n = -1; chaseReset(); restReset(); R.squat = 0; R.roll = 0;
   let rainOn = false; try { rainOn = localStorage.getItem('raven-rs-rain') === '1'; } catch (e) { /* storage unavailable */ }
   weatherReset(rainOn);
   R.ph = physicsFor(cfg, 1);
@@ -157,7 +157,9 @@ function roamFrame(dtRaw) {
   // chase camera: trails the car's heading with a little lag so drifts swing it round
   let dh = R.h - R.camH; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
   R.camH += dh * Math.min(1, dt * (Math.abs(R.vf) < 2 ? 2 : 5 + Math.min(3, Math.abs(R.yr) * 2)));
-  const cfx = Math.cos(R.camH), cfz = Math.sin(R.camH), push = R.pushFx = (R.pushFx || 0) + ((R.air ? 0.45 : R.boost > 0.5 ? 0.6 : 0) - (R.pushFx || 0)) * Math.min(1, dt * 5), back = (R.camMode ? 10.5 : 7.4) + push * 1.4, up = R.camMode ? 4.2 : 2.9;
+  const rear = R.keys.back ? -1 : 1, cfx = Math.cos(R.camH) * rear, cfz = Math.sin(R.camH) * rear, // B: a look back from the tail of the car, so that it does not hide what is behind
+    push = R.pushFx = (R.pushFx || 0) + ((R.air ? 0.45 : R.boost > 0.5 ? 0.6 : 0) - (R.pushFx || 0)) * Math.min(1, dt * 5), ck = smooth01(chase.k), // in a chase the camera stands back a little, so that the trail is in the picture
+    back = rear < 0 ? -2.3 : (R.camMode ? 10.5 : 7.4) + push * 1.4 + ck * 2.4, up = rear < 0 ? 1.75 : (R.camMode ? 4.2 : 2.9) + ck * 1.1;
   R.shake = Math.max(0, R.shake - dt * 2.5); const spd0 = Math.abs(R.vf);
   const spN = clamp((Math.abs(R.vf) - 22) / 78, 0, 1), rush = spN * spN * (3 - 2 * spN) + (R.nosOn ? 0.35 : 0) + push * 0.6;
   const sh = R.shake * 0.16 + (R.air ? 0 : rush * 0.02);
@@ -165,14 +167,15 @@ function roamFrame(dtRaw) {
   R.camY = R.camY === undefined ? R.y : R.camY + (R.y - R.camY) * Math.min(1, dt * 6);
   camera.position.set(R.x - cfx * back + (Math.random() - 0.5) * sh, R.camY + up + (Math.random() - 0.5) * sh, R.z - cfz * back + (Math.random() - 0.5) * sh);
   const into = R.lookIn = (R.lookIn || 0) + (clamp(R.yr, -1.4, 1.4) * Math.min(1, spd0 / 12) - (R.lookIn || 0)) * Math.min(1, dt * 5); // look into the bend
-  camera.lookAt(R.x + cfx * 6 - cfz * into * 2.2, R.y + 1.0, R.z + cfz * 6 + cfx * into * 2.2);
+  if (rear < 0) camera.lookAt(R.x + cfx * 14, R.camY + 0.9, R.z + cfz * 14);
+  else camera.lookAt(R.x + cfx * 6 - cfz * into * 2.2, R.y + 1.0, R.z + cfz * 6 + cfx * into * 2.2);
   const fov = (camera.aspect < 1.1 ? 72 : 64) + Math.min(20, Math.abs(R.vf) * 0.24) + (R.nosOn ? 7 : 0) + push * 14;
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   restFrame(dt); restCamera();
   world.far.position.set(camera.position.x, 0, camera.position.z);
   moonFrame(dt);
   // show only chunks near the camera (the rest are in the fog anyway)
-  weatherFrame(dt); nightFrame(dt); lodUpdate(dt); hillFrame(); nightLifeFrame(dt); passFrame(dt);
+  weatherFrame(dt); chaseLight(dt); nightFrame(dt); lodUpdate(dt); hillFrame(); nightLifeFrame(dt); passFrame(dt);
   // sound
   const spd = Math.hypot(R.vx, R.vz);
   // what you hear follows how hard the engine works, not only the pedal: with the speed settled it calms down to a hum
@@ -193,8 +196,8 @@ function roamHud(dt) {
   const R = roam;
   $('roKmh').textContent = Math.round(Math.abs(R.vf) * 3.6);
   $('roGear').textContent = R.vf < -0.5 && R.keys.down ? 'R' : String(R.gear);
-  $('roNos').style.width = (cfg.nitro > 0 || R.infNos ? R.nos * 100 : 0).toFixed(1) + '%';
-  $('roNosRow').classList.toggle('off', !(cfg.nitro > 0 || R.infNos)); $('roNosRow').classList.toggle('live', R.nosOn);
+  $('roNos').style.width = (cfg.nitro > 0 || R.infNos || chase.on ? R.nos * 100 : 0).toFixed(1) + '%';
+  $('roNosRow').classList.toggle('off', !(cfg.nitro > 0 || R.infNos || chase.on)); $('roNosRow').classList.toggle('live', R.nosOn);
   R.areaT -= dt; if (R.areaT <= 0) { R.areaT = 0.5; const a = R.deck && R.deck.sky ? 'NEON SKYWAY' : areaName(R.x, R.z); if ($('roArea').textContent !== a) $('roArea').textContent = a; }
   // name tags and chat bubbles
   const me = tagFor('me'); me.msgT -= dt; if (me.msgT <= 0 && me.el.classList.contains('says')) me.el.classList.remove('says');
@@ -214,7 +217,7 @@ function drawMinimap() {
   g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 4, 0, Math.PI * 2); g.clip();
   g.fillStyle = '#0d0f17'; g.fillRect(0, 0, W, W);
   g.translate(W / 2, W / 2); g.rotate(rot); g.scale(k, k); g.translate(-(R.x - MAP.x) * s, -(R.z - MAP.z) * s);
-  g.drawImage(world.map, 0, 0);
+  g.drawImage(world.map, 0, 0); chaseMini(g, s, k);
   const route = ev.active && ev.pts ? ev.pts : roam.gpsR ? [[R.x, R.z, 0], ...roam.gpsR.pts.slice(roam.gpsR.idx)] : roam.gps;
   if (route) { g.strokeStyle = ev.active ? '#ffb547' : '#ff5fa8'; g.lineWidth = 7 / k; g.lineJoin = 'round'; g.beginPath(); route.forEach(([x, z], i) => { const a = (x - MAP.x) * s, b = (z - MAP.z) * s; if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke(); }
   if (!ev.active) for (const m of markers) { g.fillStyle = m.def.color; g.beginPath(); g.arc((m.x - MAP.x) * s, (m.z - MAP.z) * s, 7 / k, 0, Math.PI * 2); g.fill(); }

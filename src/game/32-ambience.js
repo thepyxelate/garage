@@ -47,15 +47,15 @@ function ambienceFrame(dt) {
   const a = audio; if (!a || !roam.active) return;
   if (!a.night) { if (night.n <= 0 && !roam.rain) return; try { ambienceStart(a); } catch (e) { a.night = { failed: true }; } }
   const N = a.night; if (N.failed) return;
-  const R = roam, t = a.ctx.currentTime, set = (g, v) => g.gain.setTargetAtTime(v, t, 0.35), n = Math.max(0, night.n), v = Math.hypot(R.vx, R.vz), calm = (1 - 0.55 * clamp(v / 30, 0, 1)) * (1 + 0.35 * rest.off);
+  const R = roam, t = a.ctx.currentTime, set = (g, v) => g.gain.setTargetAtTime(v, t, 0.35), n = Math.max(0, night.n), v = Math.hypot(R.vx, R.vz), calm = (1 - 0.55 * clamp(v / 30, 0, 1)) * (1 + 0.35 * rest.off) * (1 - 0.95 * suk.hush); // Sukut brings silence with it
   const dx = Math.max(MARINA[0] - R.x, 0, R.x - MARINA[2]), dz = Math.max(MARINA[1] - R.z, 0, R.z - MARINA[3]), quay = clamp(1 - Math.hypot(dx, dz, R.y * 1.5) / 170, 0, 1), open = R.z > 655 && R.z < 1110 ? 0.45 : 0.22 * smooth01((R.z - 520) / 120) * (R.z < 1110 ? 1 : 0); // open water under the bridges, the surf along the coast boulevard
   const city = 1 - smooth01((R.z - 640) / 260);
   const sea = Math.max(quay ** 1.5, open) * n * calm, high = smooth01((R.y - 6) / 26) * n * calm, dry = 1 - 0.8 * weather.wet, q = R.deck && R.deck.pass ? PASS.near(R.x, R.z)[1].s : -1, roof = q >= 0 && PASS.under(q), tun = q > PASS.TUN[0] && q < PASS.TUN[1];
-  set(N.sea, sea * 0.8 + high * 0.1); set(N.air, tun ? 0 : (high * 0.75 + n * calm * 0.12 * (1 - city)) * dry); set(N.town, inTunnel(R.x, R.z) ? 0.05 : city * 0.13 * (1 - 0.4 * clamp(v / 40, 0, 1)));
+  set(N.sea, sea * 0.8 + high * 0.1); set(N.air, tun ? 0 : (high * 0.75 + n * calm * 0.12 * (1 - city)) * dry); set(N.town, inTunnel(R.x, R.z) ? 0.05 : city * 0.13 * (1 - 0.95 * suk.hush) * (1 - 0.4 * clamp(v / 40, 0, 1)));
   N.horn -= dt; if (N.horn <= 0) { N.horn = 55 + Math.random() * 70; if (city > 0.1 && weather.storm < 0.3) shipHorn(a, 0.012 + 0.022 * smooth01((R.z + 300) / 900)); } // no crickets in the rain
   set(N.rain, weather.wet * (0.5 + 0.5 * weather.storm) * (roof || inTunnel(R.x, R.z) ? 0.12 : 1)); set(N.fall, q >= 0 && !tun ? 0.9 * clamp(1 - Math.abs(q - PASS.FALL) / 260, 0, 1) ** 2 : 0);
   const s = R.deck && R.deck.jump ? projectRoad(R.deck, R.x, R.z).s - MOON.DECK : 0;
   set(N.echo, tun ? 0.95 : roof ? 0.6 : s > 0 ? 0.55 * smooth01((s - HILL.CREST - 40) / 50) * (1 - smooth01((s - HILL.FOOT + 30) / 60)) * (inLookout(R.x, R.z) ? 0.3 : 1) : 0);
   N.ting -= dt; if (N.ting <= 0) { N.ting = 0.7 + Math.random() * 2.6; if (quay * n > 0.25) rigging(a, 0.02 * quay * calm); }
-  a.out.gain.setTargetAtTime(1.3 * (1 - rest.off), t, 0.05); // the engine stops while you rest at the lookout
+  a.out.gain.setTargetAtTime(1.3 * (1 - rest.off) * (1 - 0.35 * suk.hush), t, 0.05); // the engine stops while you rest at the lookout
 }

@@ -10,11 +10,12 @@ const EVENTS = [
   { id: 'hill', type: 'drift', name: 'Lantern Hill Drift', road: MOON.road, at: MOON.DECK + HILL.CREST + 36, to: MOON.DECK + HILL.FOOT - 14, time: 90, color: '#ff3da8' },
   { id: 'sky', type: 'sprint', name: 'Skyway Sprint', from: [-560, 640], to: [900, -200], color: '#ffb547' },
   { id: 'drag', type: 'drag', name: 'Drag Strip', at: [200, 640], color: '#ffe066' },
+  { id: 'chase', type: 'chase', name: 'Sukut', at: [0, 30], color: '#ffb454' },
   { id: 'garage', type: 'garage', name: 'Raven RS Garage', at: [-100, 250], color: '#ffffff' },
   { id: 'hospital', type: 'hospital', name: 'Neon Bay Hospital', at: [100, -60], color: '#ff4d5e' },
   { id: 'taxi', type: 'taxi', name: 'Neon Bay Taxi', at: [-300, 40], color: '#ffd23f' }
 ];
-const TYPE_LABEL = { sprint: 'Sprint', circuit: 'Circuit', drift: 'Drift', drag: 'Drag race', garage: 'Garage', hospital: 'Ambulance 103', taxi: 'Taxi' };
+const TYPE_LABEL = { sprint: 'Sprint', circuit: 'Circuit', drift: 'Drift', drag: 'Drag race', garage: 'Garage', chase: 'Night chase', hospital: 'Ambulance 103', taxi: 'Taxi' };
 // job markers: E starts or ends a shift; the prompt text comes from the job
 const JOB_MARKERS = { hospital: () => ambPrompt(), taxi: () => taxiPrompt() };
 const markers = [];
