@@ -20,13 +20,13 @@ const noseOf = (rig) => (rig && rig.userData.dims ? rig.userData.dims.front + 0.
 function ensureRival(look) {
   const key = JSON.stringify(look);
   if (rivalRig && rivalRig.userData.key === key) return;
-  if (rivalRig) { rivalRig.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); scene.remove(rivalRig); const v = rivalRig.userData.vinyl; if (v) { v.map.dispose(); v.dispose(); } }
-  const c = clean({ ...DEFAULTS, ...look }), vinyl = c.vinyl === 'none' ? rivalPaint : wrapPaint(c, rivalPaint); // a real driver in a 1v1 brings their own vinyl
+  if (rivalRig) { disposeRig(rivalRig); scene.remove(rivalRig); const v = rivalRig.userData.vinyl; if (v) { v.map.dispose(); v.dispose(); } }
+  const c = clean({ ...DEFAULTS, ...look }), vinyl = ['none', 'factory'].includes(c.vinyl) ? rivalPaint : wrapPaint(c, rivalPaint); // a real driver in a 1v1 brings their own vinyl
   rivalRig = makeRig(c, new Map([[CM.paint, vinyl], [CM.plain, rivalPaint]])); if (vinyl !== rivalPaint) rivalRig.userData.vinyl = vinyl;
   rivalRig.userData.key = key; rivalRig.visible = false; scene.add(rivalRig);
 }
 function buildGhost(look) {
-  if (ghostRig) { ghostRig.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); scene.remove(ghostRig); }
+  if (ghostRig) { disposeRig(ghostRig); scene.remove(ghostRig); }
   const swap = new Map(); for (const m of [...Object.values(CM), rivalPaint]) if (m) swap.set(m, ghostMat);
   ghostRig = makeRig(clean({ ...DEFAULTS, ...look }), swap);
   ghostRig.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.renderOrder = 6; } });

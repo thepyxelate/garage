@@ -10,7 +10,9 @@ const WRAP_ART = (() => {
   const poly = (g, P, c) => { g.fillStyle = c; g.beginPath(); P.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); };
   const ramp = (g, a, b, stops) => { const q = g.createLinearGradient(...a, ...b); for (const [t, c] of stops) q.addColorStop(t, c); return q; };
   // lettering reads forwards on both sides of the car; fit: the widest it may get, in metres
+  let mirrored = false; // the mirror image past the end of a sheet carries no lettering
   const text = (g, h, t, x, s, size, col, fit = 9) => {
+    if (mirrored) return;
     g.save(); g.translate(x, s); g.font = 'italic 700 100px "Chakra Petch", "Arial Narrow", sans-serif';
     const k = Math.min(size / 100, fit / Math.max(1, g.measureText(t).width)); g.scale((h ? -1 : 1) * k, -k);
     g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 0); g.restore();
@@ -69,14 +71,15 @@ const WRAP_ART = (() => {
 
   // ---- race team: your number, your decal text as the team name, places from the game as sponsors ----
   function race(g, h, [c1, c2, c3], c) {
+    const near = GLB_CARS[c.model] ? 0.07 : 0; // their wheels stand closer together
     poly(g, [[-2.4, -0.2], [-0.62, -0.2], [0.3, 1.6], [-2.4, 1.6]], c2); poly(g, [[-0.54, -0.2], [-0.47, -0.2], [0.45, 1.6], [0.38, 1.6]], c3); poly(g, [[-0.4, -0.2], [-0.375, -0.2], [0.545, 1.6], [0.52, 1.6]], c2);
     poly(g, [[2.4, -0.2], [2.4, 0.2], [1.8, 0.13], [0.2, 0.07], [0.1, -0.2]], c3);
     poly(g, [[0.8, 1.27], [2.4, 1.27], [2.4, 1.6], [0.8, 1.6]], c2); poly(g, [[0.8, 1.2], [2.4, 1.2], [2.4, 1.235], [0.8, 1.235]], c3);
     g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0.2, 0.36, 0.2, 0, 7); g.fill(); g.strokeStyle = c3; g.lineWidth = 0.014; g.beginPath(); g.arc(0.2, 0.36, 0.182, 0, 7); g.stroke();
     text(g, h, String(c.raceNum), 0.2, 0.35, 0.27, '#111318', 0.27);
-    text(g, h, c.sticker || 'NEON BAY', -0.73, 0.19, 0.1, c.stickerColor, 0.44); text(g, h, 'RACING TEAM', -0.76, 0.115, 0.045, c.stickerColor);
-    text(g, h, 'MOON GATE', 0.7, 0.3, 0.06, c2); text(g, h, 'PASS CLUB', 0.7, 0.235, 0.06, c2);
-    text(g, h, modelName(c.model).split(' ')[0].toUpperCase(), -1.95, 0.43, 0.1, c.stickerColor, 0.34);
+    text(g, h, c.sticker || 'NEON BAY', -0.73 + near * 1.4, 0.19, 0.1, c.stickerColor, 0.44 - near); text(g, h, 'RACING TEAM', -0.76 + near, 0.115, 0.045, c.stickerColor);
+    text(g, h, 'MOON GATE', 0.7 - near, 0.3, 0.06, c2); text(g, h, 'PASS CLUB', 0.7 - near, 0.235, 0.06, c2);
+    text(g, h, modelName(c.model).split(' ')[0].toUpperCase(), -1.95 + near, 0.43, 0.1, c.stickerColor, 0.34);
   }
 
   // ---- pass map: height lines of a mountain map (marching squares over one grid of heights) ----
@@ -123,9 +126,17 @@ const WRAP_ART = (() => {
 
   const ART = { adras, feather, sunset, race, topo, shard, girih };
   // g: a context scaled so that the canvas is 2048 x 1024
-  return function sheet(g, c) {
+  return function sheet(g, c, Q) {
     const art = ART[c.vinyl]; if (!art) return;
     const C = [c.color, c.vinylColor, c.vinylColor2, c.vinylColor3];
+    if (Q.whole) {
+      for (const h of [0, 1]) for (const end of [0, 1, -1]) {
+        const a = Q.x(h, end ? end * 2.3 : -2.3), b = end ? Q.x(h, end * SKIN_X) : Q.x(h, 2.3);
+        g.save(); g.beginPath(); g.rect(Math.min(a, b) - 0.5, 0, Math.abs(b - a) + 1, 1024); g.clip(); g.transform(end ? -Q.px : Q.px, 0, 0, -512, Q.x(h, end * 4.6), 1024);
+        mirrored = !!end; art(g, h, C, c); mirrored = false; g.restore();
+      }
+      return;
+    }
     for (const h of [0, 1]) for (const top of [false, true]) {
       g.save(); g.beginPath(); g.rect(h * 1024, top ? 0 : TOP_PX, 1024, top ? TOP_PX : 1024 - TOP_PX); g.clip();
       const d = top ? -TOP_PX / TOP_W : -512; g.transform(PXM, 0, 0, d, h * 1024 + 2.3 * PXM, top ? TOP_PX - d * SHOULDER : 1024);

@@ -36,6 +36,7 @@ function updateMaterials() {
   CM.glass.opacity = ({ none: 0.42, light: 0.62, dark: 0.82, limo: 0.95 })[cfg.tint];
   CM.rim.color.set(cfg.rimColor);
   if (customCar) applyCustomPaint();
+  updateGlbMats();
   CM.caliper.color.set(cfg.caliper);
   const hc = ({ white: '#eef3ff', xenon: '#9cc8ff', amber: '#ffc44d' })[cfg.headlight];
   CM.head.emissive.set(hc); CM.head.emissiveIntensity = cfg.lightsOn ? 2.4 : 0.35;

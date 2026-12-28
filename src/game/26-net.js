@@ -2,18 +2,18 @@
 // wrap: show the car's own vinyl too (real drivers)
 function makeLiteRig(look, color, wrap = false) {
   const c = clean({ ...DEFAULTS, ...look, lightsOn: true });
-  if (GLB_CARS[c.model]) {
-    const cc = glbCar(c.model);
-    if (cc) { const rig = makeGlbRig(cc); rig.traverse((o) => { o.castShadow = false; o.receiveShadow = false; }); return rig; }
-    loadGlbCar(c.model);
-  }
-  const { car, wheels } = buildCar(c);
-  wheels.forEach((w) => car.add(w));
   const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.45, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1, side: THREE.DoubleSide, envMapIntensity: 0.9 });
-  const vinyl = wrap && c.vinyl !== 'none' ? wrapPaint(c, paint) : paint;
-  car.traverse((o) => { if (o.isMesh && (o.material === CM.paint || o.material === CM.plain)) o.material = o.material === CM.paint ? vinyl : paint; });
-  const rig = new THREE.Group(); rig.add(mergeByMaterial(car)); rig.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
-  rig.userData.far = []; rig.traverse((o) => { if (o.isMesh && ![paint, vinyl, CM.glass, CM.tire, CM.tail, CM.head].includes(o.material)) rig.userData.far.push(o); }); // left out at a distance (farParts)
+  const vinyl = wrap && !['none', 'factory'].includes(c.vinyl) ? wrapPaint(c, paint) : paint, cc = GLB_CARS[c.model] && glbCar(c.model);
+  if (GLB_CARS[c.model] && !cc) loadGlbCar(c.model); // our own body stands in until the file is here
+  let rig;
+  if (cc) rig = makeTunedRig(cc, c, { paint: vinyl, plain: paint, mats: cc.baked.theirs, solid: !wrap });
+  else {
+    const { car, wheels } = buildCar(c); wheels.forEach((w) => car.add(w)); rig = new THREE.Group();
+    car.traverse((o) => { if (o.isMesh && (o.material === CM.paint || o.material === CM.plain)) o.material = o.material === CM.paint ? vinyl : paint; });
+    rig.add(mergeByMaterial(car));
+  }
+  rig.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
+  rig.userData.far = []; rig.traverse((o) => { if (o.isMesh && ![paint, vinyl, CM.glass, CM.tire, CM.tail, CM.head].includes(o.material) && !(cc && (o.parent.userData.side || cc.baked.near.has(o.geometry)))) rig.userData.far.push(o); }); // left out at a distance (farParts)
   if (vinyl !== paint) rig.userData.vinyl = vinyl;
   const gl = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3), new THREE.MeshBasicMaterial({ map: radialTex(), color: new THREE.Color(color).multiplyScalar(0.7), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   gl.rotation.x = -Math.PI / 2; gl.position.y = 0.07; gl.renderOrder = 3; rig.add(gl);

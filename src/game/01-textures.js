@@ -12,28 +12,31 @@ const LOW_DECAL = { x: [-0.32, 0.3], y: 0.17, size: 0.125 }; // on a pattern the
 const lumOf = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
 const rimOf = (c) => { const L = lumOf(c.stickerColor); return Math.abs(lumOf(c.color) - L) > 0.35 ? c.color : L > 0.5 ? '#121316' : '#f2f2f2'; }; // body colour, unless the letters would sink into it
 let vinylKey = '';
+// The .glb cars have one sheet per side instead of a flank and a top (skinGeo in 08-tuned-cars.js): it is longer, for the nose and the tail
+// are laid out on it too, and past the end of a design it carries on as its mirror image.
+const sheetOf = (c) => (GLB_CARS[c.model] ? { whole: true, px: 1024 / (2 * SKIN_X), x: (h, x) => h * 1024 + (x + SKIN_X) / (2 * SKIN_X) * 1024, top: (z) => 1024 - (SKIN_TOP - z) * 512 } : { px: PXM, x: VX, top: (z) => VT(z / 0.85) });
 const vinylKeyOf = (c) => JSON.stringify([c.vinyl, ...WRAP_KEYS.map((k) => c[k]), c.raceNum, c.sticker, c.stickerColor, c.model]);
 // the player's car; nothing is drawn again while nothing on it has changed (force: the lettering's font has just loaded)
 function drawVinyl(force) { const key = vinylKeyOf(cfg); if (key === vinylKey && !force) return; vinylKey = key; paintVinyl(vinylCanvas, cfg); vinylTex.needsUpdate = true; }
 // paint the vinyl canvas of any car; a smaller canvas gets the same picture at a lower size
 function paintVinyl(canvas, c) {
-  const g = canvas.getContext('2d'), k = canvas.width / 2048, wrap = WRAPS[c.vinyl];
+  const g = canvas.getContext('2d'), k = canvas.width / 2048, wrap = WRAPS[c.vinyl], Q = sheetOf(c);
   g.setTransform(k, 0, 0, k, 0, 0);
   g.fillStyle = c.color; g.fillRect(0, 0, 2048, 1024);
-  WRAP_ART(g, c);
+  WRAP_ART(g, c, Q);
   g.fillStyle = c.vinylColor;
   for (const h of [0, 1]) {
     if (c.vinyl === 'twotone') g.fillRect(h * 1024, VY(0.3), 1024, 1024 - VY(0.3));
     if (c.vinyl === 'stripes') {
       for (const [a, b] of SIDE_STRIPES) g.fillRect(h * 1024, VY(b), 1024, (b - a) * 512);
-      for (const [a, b] of [[0.78, 2.3], [-0.82, 0.02], [-2.3, -1.44]]) g.fillRect(VX(h, a), VT(0.1), (b - a) * PXM, VT(0.24) - VT(0.1));
+      for (const [a, b] of Q.whole ? [[-2.9, 2.9]] : [[0.78, 2.3], [-0.82, 0.02], [-2.3, -1.44]]) g.fillRect(Q.x(h, a), Q.top(0.085), (b - a) * Q.px, Q.top(0.204) - Q.top(0.085));
     }
     if (c.sticker && c.vinyl !== 'race') { // the race wrap has its own place for it
       g.save(); g.fillStyle = c.stickerColor;
-      const M = modelOf(c), D = M.decal || (wrap || c.vinyl === 'stripes' ? LOW_DECAL : { x: [-0.8 + (M.decalX || 0), 0.86], y: 0.36, size: 0.17 });
-      g.font = `italic 700 ${Math.round(D.size * PXM)}px "Chakra Petch", "Arial Narrow", sans-serif`;
-      g.textBaseline = 'alphabetic'; g.translate(VX(h, D.x[h]), VY(D.y)); g.scale(h ? -1 : 1, 512 / PXM);
-      if (wrap || c.vinyl === 'twotone') { g.strokeStyle = rimOf(c); g.lineWidth = D.size * PXM * 0.22; g.lineJoin = 'round'; g.strokeText(c.sticker, 0, 0); } // a rim keeps it readable on a pattern
+      const M = modelOf(c), D = (Q.whole ? !wrap && c.vinyl !== 'stripes' && { x: [-0.72, 0.72], y: 0.34, size: 0.17 } : M.decal) || (wrap || c.vinyl === 'stripes' ? LOW_DECAL : { x: [-0.8 + (M.decalX || 0), 0.86], y: 0.36, size: 0.17 });
+      g.font = `italic 700 ${Math.round(D.size * Q.px)}px "Chakra Petch", "Arial Narrow", sans-serif`;
+      g.textBaseline = 'alphabetic'; g.translate(Q.x(h, D.x[h]), VY(D.y)); g.scale(h ? -1 : 1, 512 / Q.px);
+      if (wrap || c.vinyl === 'twotone') { g.strokeStyle = rimOf(c); g.lineWidth = D.size * Q.px * 0.22; g.lineJoin = 'round'; g.strokeText(c.sticker, 0, 0); } // a rim keeps it readable on a pattern
       g.fillText(c.sticker, 0, 0); g.restore();
     }
   }

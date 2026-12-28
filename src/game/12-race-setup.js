@@ -23,7 +23,7 @@ const LADDER = [
   { name: 'Ghostline', note: 'Gone before the tree finishes dropping.', skill: 'hard', color: '#121316', look: { model: 'vanta', fbumper: 'track', rbumper: 'track', width: 'wide', spoiler: 'swan', rimStyle: 'aero', roof: 'vortex' }, perf: { engine: 3, turbo: 'big', nitro: 1, gearbox: 'race', tires: 'slick' }, boost: 0.898 },
   { name: 'Midnight', note: 'Owns the Strip. Beat him to finish the ladder.', skill: 'hard', color: '#4b1fa8', look: { model: 'raven', fbumper: 'track', rbumper: 'track', width: 'over', spoiler: 'tri', rimStyle: 'six', hood: 'vents', roof: 'louvers' }, perf: { engine: 3, turbo: 'big', nitro: 2, gearbox: 'race', tires: 'slick', ecu: 'high' }, boost: 1.05 }
 ];
-const LOOK_KEYS = ['model', 'width', 'susp', 'fbumper', 'rbumper', 'skirt', 'hood', 'spoiler', 'exhaust', 'rimStyle', 'rimSize', 'brakes', 'roof', 'mirrors', 'fenderVents'];
+const LOOK_KEYS = ['model', 'width', 'susp', 'fbumper', 'rbumper', 'skirt', 'hood', 'spoiler', 'exhaust', 'rimStyle', 'rimSize', 'brakes', 'roof', 'mirrors', 'fenderVents', 'tuned'];
 const LANES2 = [1.9, -1.9], LANES3 = [3.4, 0, -3.4], TRAFFIC_N = 12;
 const store = {
   get(k, d) { try { const v = localStorage.getItem('raven-rs-' + k); return v === null ? d : v; } catch (e) { return d; } },

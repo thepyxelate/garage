@@ -277,17 +277,7 @@ const buildRaven = (() => {
     const deck = (h, back) => lip((u) => { const k = 1 - 0.55 * u ** 4, w = u * 0.965, f = topP(-2.0, w), b = topP(-L, w); return { f: [f[0], f[1] - 0.003, f[2]], b: [b[0] - back * k, b[1], b[2]], h: h * k }; }, CM.plain);
     if (c.spoiler === 'lip') deck(0.035, 0.03); if (c.spoiler === 'duck') deck(0.095, 0.055);
     if (c.spoiler === 'roof') lip((u) => { const f = cs(-0.62, 2 - u * 0.96), b = cs(-0.8, 2 - u * 0.96); return { f: [f[0], f[1] - 0.003, f[2]], b: [b[0] - 0.08, b[1] + 0.01, b[2]], h: 0.03 }; }, CM.plain);
-    const foil = (x, y, chord, half, pitch, drop = 0.035) => { // an aerofoil that dips slightly toward its ends
-      const N = 12, sec = []; for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2, t = (1 + Math.cos(a)) / 2, th = 0.075 * Math.pow(t, 0.9) * Math.pow(1 - t, 0.5) * 1.6 + 0.004; sec.push([-chord * (1 - t), (Math.sin(a) >= 0 ? th * 0.35 : -th) * chord * 1.5 + 0.09 * chord * (1 - t) ** 2]); }
-      const cp = Math.cos(pitch), sp = Math.sin(pitch), W = range(0, 1, 12).map((u) => { const k = 1 - 0.12 * u ** 3; return sec.map(([a, b]) => [x + (a * cp + b * sp) * k, y + (-a * sp + b * cp) * k - drop * u ** 3, u * half]); });
-      grid(W.map((r) => r.map((p, i) => { const a = r[(i - 1 + N) % N], b = r[(i + 1) % N], n = [b[1] - a[1], a[0] - b[0], 0], l = Math.hypot(...n) || 1; return { p, n: [n[0] / l, n[1] / l, 0] }; })), wm);
-    };
-    const plate = (x, y, z, w, h) => { for (const s of [1, -1]) add(slab(range(0, 28, 28).slice(0, -1).map((i) => { const a = i / 28 * Math.PI * 2, C = Math.cos(a), S = Math.sin(a), f = (v) => Math.sign(v) * Math.sqrt(Math.abs(v)); return [w * (f(C) - 1) / 2 - S * h * 0.18, h * f(S) / 2 * (1 - 0.22 * C)]; }), 0.012), wm, x + 0.03, y, s * z); };
-    const strut = (P0, w, z) => { const c3 = new THREE.CatmullRomCurve3(P0.map(([x, y]) => new THREE.Vector3(x, y, 0))), n = 14, A = [], B = []; for (let i = 0; i <= n; i++) { const p = c3.getPoint(i / n), t = c3.getTangent(i / n), k = w * (1 - 0.35 * i / n); A.push([p.x - t.y * k, p.y + t.x * k]); B.unshift([p.x + t.y * k, p.y - t.x * k]); } for (const s of [1, -1]) add(slab([...A, ...B], 0.02), CM.dark, 0, 0, s * z); };
-    const dy = top(-2.02, 0.4);
-    if (c.spoiler === 'gt') { strut([[-1.93, dy - 0.03], [-1.98, dy + 0.12], [-2.06, dy + 0.255]], 0.045, 0.42); foil(-1.93, dy + 0.27, 0.36, 0.86, 0.1); plate(-1.93, dy + 0.245, 0.86, 0.4, 0.15); }
-    if (c.spoiler === 'swan') { strut([[-1.84, dy - 0.03], [-1.86, dy + 0.2], [-1.92, dy + 0.38], [-2.02, dy + 0.44], [-2.12, dy + 0.41], [-2.14, dy + 0.35]], 0.034, 0.4); foil(-1.96, dy + 0.34, 0.38, 0.89, 0.12); plate(-1.96, dy + 0.31, 0.89, 0.43, 0.18); }
-    if (c.spoiler === 'tri') { strut([[-1.93, dy - 0.03], [-1.98, dy + 0.12], [-2.06, dy + 0.265]], 0.045, 0.42); foil(-1.92, dy + 0.28, 0.32, 0.86, 0.06); foil(-2.2, dy + 0.35, 0.17, 0.86, 0.45); plate(-1.92, dy + 0.29, 0.86, 0.46, 0.2); }
+    if (['gt', 'swan', 'tri'].includes(c.spoiler)) body.add(wingGroup(c.spoiler, wm, top(-2.02, 0.4)));
 
     for (const [mat, k] of buf) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(k.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(k.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(k.u, 2)); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; body.add(m); }
 

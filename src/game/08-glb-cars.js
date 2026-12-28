@@ -52,7 +52,8 @@ function loadGlbCar(id) {
       splitWheels(cc.scene, spec.wheels);
       cc.name = modelName(id); cc.wheelFlag = true; cc.yaw = Math.PI / 2; // every one of these models faces +Z
       cc.meta = { ...defaultMeta(cc), length: spec.length, recolor: false, hideBay: false, hideInt: false };
-      ent.cc = cc; onGlbReady(id); return cc;
+      cc.baked = bakeGlbCar(id, cc); cc.scene = null; // from here on only the parts are used
+      ent.cc = cc; if (cfg.model === id) updateGlbMats(); onGlbReady(id); return cc;
     })
     .catch((e) => { console.warn('[car] could not load ' + spec.file, e); glbCars.delete(id); if (cfg.model === id) say('Could not load ' + modelName(id) + '.', true); });
   return ent.promise;
@@ -153,7 +154,7 @@ function renderImportPicker(p, head, left) {
 
 function makeRig(c, swap) {
   if (c.custom && customCar && !swap) return makeCustomRig();
-  if (GLB_CARS[c.model]) { const cc = glbCar(c.model); if (cc) return makeGlbRig(cc); loadGlbCar(c.model); }
+  if (GLB_CARS[c.model]) { const cc = glbCar(c.model); if (cc) return makeTunedRig(cc, c, swap ? (swap.get(CM.tire) ? { all: swap.get(CM.tire) } : { paint: swap.get(CM.paint), plain: swap.get(CM.plain), mats: cc.baked.theirs }) : {}); loadGlbCar(c.model); }
   const { car, wheels, dims } = buildCar(c);
   const sw = (root) => { if (swap) root.traverse((o) => { if (o.isMesh && swap.has(o.material)) o.material = swap.get(o.material); }); };
   sw(car);
@@ -191,7 +192,7 @@ function poseBody(rig, pitch, roll = 0) {
 }
 function rebuildCar() {
   const pos = carRig ? carRig.position.clone() : null;
-  if (carRig) { if (!carRig.userData.custom) carRig.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); scene.remove(carRig); }
+  if (carRig) { if (!carRig.userData.custom) disposeRig(carRig); scene.remove(carRig); }
   carRig = makeRig(cfg); if (pos) carRig.position.copy(pos); scene.add(carRig);
   renderer.shadowMap.needsUpdate = true; invalidate();
 }
