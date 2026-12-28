@@ -1,6 +1,6 @@
 /* ---- physics ---- */
 const ROAD_DRAG = 0.42, TOP_GEAR = 0.7;
-function cdaOf(c) { return 0.62 + modelOf(c).base.cda + ({ none: 0, lip: 0.005, duck: 0.01, roof: 0.008, gt: 0.05, swan: 0.045, tri: 0.07 })[c.spoiler] + ({ stock: 0, wide: 0.03, over: 0.025 })[c.width]; }
+function cdaOf(c) { return 0.62 + modelOf(c).base.cda + ({ none: 0, lip: 0.005, duck: 0.01, roof: 0.008, gt: 0.05, swan: 0.045, tri: 0.07 })[wingOf(c)] + ({ stock: 0, wide: 0.03, over: 0.025 })[c.width]; }
 // top speed on the open road, km/h: where engine power meets drag, or the redline in top gear, whichever comes first
 function topSpeed(c, hp, weight) {
   const M = modelOf(c), P = hp * 745.7 * 0.88, a = ROAD_DRAG * cdaOf(c), b = 0.015 * (weight + 80) * 9.81;

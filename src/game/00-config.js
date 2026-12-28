@@ -26,11 +26,14 @@ const MODEL_LIST = [
 ];
 // Cars that come from a .glb in public/cars. Power and handling come from `base`; each has its own engine voice (ENGINE_VOICE).
 // `wheels` matches the materials that spin; parts shared by both sides are split into four corners on load.
+// For the tuning (08-tuned-cars.js) the other patterns name the materials of the paint, glass, lamps, rims and calipers; `wing` also gives
+// the height above which a loose piece at the tail is the car's own wing. `skin` lays out the vinyl: height of the sill, scale of the
+// height, half width at the doors. `livery`: the paint is a picture that can be kept. `look`: how the car comes.
 const GLB_CARS = {
-  supra: { file: 'cars/supra.glb', base: 'raven', length: 4.55, wheels: /^(wheel|Brake_Disc)$/ },
-  rx7: { file: 'cars/rx7.glb', base: 'ember', length: 4.4, wheels: /^(Tyres|Rims|Rims_2|Material\.001|Disk|Disk_2)$/ },
-  m4: { file: 'cars/m4.glb', base: 'blackjaw', length: 4.85, wheels: /^(sidetyre|main|disk\.001|metalblack|Material\.001)$/ },
-  audi90: { file: 'cars/audi90.glb', base: 'vanta', length: 4.6, wheels: /^(GENERIC_TREAD_SLICK|GENERIC_TIRE_GOODYEAR|AUDI_90_WHEEL)\b/ }
+  supra: { file: 'cars/supra.glb', base: 'raven', length: 4.55, wheels: /^(wheel|Brake_Disc)$/, paint: /^(Livery|material)$/, livery: true, wing: [/^(Spoiler|screw)$/, 0.8], glass: /^Glass$/, head: /^headlights$/, tail: /^Tail_Lights$/, caliper: /^Brake_Caliper$/, skin: { floor: 0.17, vs: 0.98, w: 0.9 }, look: { color: '#1fb5ad', tint: 'dark', caliper: '#9be22d' } },
+  rx7: { file: 'cars/rx7.glb', base: 'ember', length: 4.4, wheels: /^(Tyres|Rims|Rims_2|Material\.001|Disk|Disk_2)$/, paint: /^Body$/, wing: [/^(Carbon_Fiber_Wing|Screw_dark_001_001)$/, 0.8], head: /^Glass_2$/, tail: /^Brakelamp$/, rim: /^Rims(_2)?$/, caliper: /^Caliper$/, skin: { floor: 0.17, vs: 1, w: 0.94 }, look: { color: '#b01019', finish: 'metal', rimColor: '#24262c' } },
+  m4: { file: 'cars/m4.glb', base: 'blackjaw', length: 4.85, wheels: /^(sidetyre|main|disk\.001|metalblack|Material\.001)$/, paint: /PaintTNR/, wing: [/Base_Material1\.001$/, 0.95], glass: /^glasswindshiled$/, head: /^emit$/, tail: /^wmit_red$/, rim: /^main$/, caliper: /^Material\.002$/, skin: { floor: 0.2, vs: 0.86, w: 0.98 }, look: { color: '#0f4a4a', finish: 'metal', rimColor: '#3a3d45', caliper: '#ff6a1a', headlight: 'amber', tint: 'dark' } },
+  audi90: { file: 'cars/audi90.glb', base: 'vanta', length: 4.6, wheels: /^(GENERIC_TREAD_SLICK|GENERIC_TIRE_GOODYEAR|AUDI_90_WHEEL)\b/, paint: /^AUDI_90_PAINT\./, livery: true, wing: [/^AUDI_90_PAINT\./, 0.78], glass: /^GENERIC_WINDOWS/, tail: /^AUDI_90_(TAIL)?LIGHTS/, skin: { floor: 0.12, vs: 0.88, w: 1 }, wingPaint: true, look: { color: '#f2f2f2', tint: 'dark', wingColor: 'body' } }
 };
 const baseOf = (id) => (GLB_CARS[id] ? GLB_CARS[id].base : id);
 const DEFAULTS = {
@@ -39,8 +42,14 @@ const DEFAULTS = {
   sticker: 'RAVEN', stickerColor: '#f2f2f2', rimStyle: 'classic', rimSize: 18, rimColor: '#c9ced6', caliper: '#e0262f',
   brakes: 'stock', tint: 'light', neon: 'off', headlight: 'white', taillight: 'red', lightsOn: false,
   roof: 'none', mirrors: 'stock', fenderVents: false, finalDrive: 4.1, ecu: 'balanced', nitroTune: 'balanced',
-  engine: 0, turbo: 'none', nitro: 0, gearbox: 'stock', tires: 'street', model: 'raven', custom: false, bov: 'soft'
+  engine: 0, turbo: 'none', nitro: 0, gearbox: 'stock', tires: 'street', model: 'raven', custom: false, bov: 'soft', tuned: false
 };
+// What belongs to one car rather than to the driver: a .glb car keeps its own set, and comes with factoryLook. `tuned` marks a
+// build made since these cars can be changed; without it (an old save, code or ghost) the car appears as it was, untouched.
+const PER_CAR = ['color', 'color2', 'finish', 'width', 'susp', 'fbumper', 'rbumper', 'skirt', 'hood', 'spoiler', 'wingColor', 'exhaust', 'vinyl', 'vinylColor', 'vinylColor2', 'vinylColor3', 'sticker', 'stickerColor', 'rimStyle', 'rimSize', 'rimColor', 'caliper', 'tint', 'headlight', 'taillight', 'roof', 'mirrors', 'fenderVents'];
+const pickKeys = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
+const factoryLook = (id) => ({ ...pickKeys(DEFAULTS, PER_CAR), ...(GLB_CARS[id] ? { sticker: '', rimStyle: 'factory', spoiler: 'factory', vinyl: GLB_CARS[id].livery ? 'factory' : 'none', ...GLB_CARS[id].look } : {}), tuned: true });
+const wingOf = (c) => (c.spoiler === 'factory' ? 'gt' : c.spoiler); // for the numbers: every factory wing is a big one
 // Full-body wraps, drawn in 01-wraps.js: name, one line for the menu, what each pattern colour paints, and ready colour sets
 // (set name, body colour, then the pattern colours).
 const WRAPS = {
@@ -59,17 +68,31 @@ const SHOWCASE = {
   color: '#16203f', color2: '#2a6cff', finish: 'gloss', width: 'wide', susp: 'stance', fbumper: 'aggr', rbumper: 'diff',
   skirt: 'carbon', hood: 'vents', spoiler: 'gt', wingColor: 'body', vinyl: 'adras', vinylColor: '#c2183a', vinylColor2: '#f0b32e', vinylColor3: '#f4ead6', sticker: '',
   rimStyle: 'six', rimSize: 18, rimColor: '#3a3d45', caliper: '#e0262f', brakes: 'ceramic', neon: '#ff3da8', lightsOn: true,
-  headlight: 'xenon', tint: 'dark', taillight: 'red', roof: 'none', mirrors: 'aero', fenderVents: true, engine: 3, turbo: 'big', nitro: 1, gearbox: 'race', tires: 'slick', exhaust: 'dual'
+  headlight: 'xenon', tint: 'dark', taillight: 'red', roof: 'none', mirrors: 'aero', fenderVents: true, tuned: true, engine: 3, turbo: 'big', nitro: 1, gearbox: 'race', tires: 'slick', exhaust: 'dual'
 };
 const STORE_KEY = 'raven-rs-3d-v1';
+// every part a build may name; anything else (a broken code, a stranger's message) falls back to the stock part
+const CHOICES = {
+  finish: ['gloss', 'metal', 'mat', 'pearl', 'chameleon'], width: ['stock', 'wide', 'over'], susp: ['stock', 'sport', 'stance'],
+  fbumper: ['stock', 'street', 'sport', 'aggr', 'track'], rbumper: ['stock', 'clean', 'sport', 'diff', 'track'], skirt: ['stock', 'sport', 'carbon', 'aero'],
+  hood: ['stock', 'bulge', 'scoop', 'vents', 'louvers', 'carbon'], spoiler: ['none', 'factory', 'lip', 'duck', 'roof', 'gt', 'swan', 'tri'], wingColor: ['carbon', 'body'],
+  exhaust: ['single', 'dual', 'quad', 'center'], rimStyle: ['factory', 'classic', 'six', 'mesh', 'y', 'aero', 'deep'], rimSize: [17, 18, 19, 20], brakes: ['stock', 'sport', 'ceramic'],
+  tint: ['none', 'light', 'dark', 'limo'], headlight: ['white', 'xenon', 'amber'], taillight: ['red', 'smoke', 'led'], roof: ['none', 'scoop', 'vortex', 'louvers'], mirrors: ['stock', 'aero'],
+  engine: [0, 1, 2, 3, 4], turbo: ['none', 'small', 'big'], nitro: [0, 1, 2], gearbox: ['stock', 'sport', 'race'], tires: ['street', 'sport', 'slick'], bov: ['off', 'soft', 'flutter'], ecu: ['low', 'balanced', 'high'], nitroTune: ['long', 'balanced', 'power']
+};
 const clean = (o) => {
   const out = { ...DEFAULTS };
   if (o && typeof o === 'object') for (const k of Object.keys(DEFAULTS)) if (o[k] !== undefined && typeof o[k] === typeof DEFAULTS[k]) out[k] = o[k];
   out.sticker = String(out.sticker).slice(0, 14);
-  if (!Object.hasOwn(WRAPS, out.vinyl) && !PLAIN_VINYLS.includes(out.vinyl)) out.vinyl = out.vinyl === 'line' ? 'stripes' : 'none'; // a pattern taken out of the game, from a saved car, a code or an older client
-  for (const k of [...WRAP_KEYS, 'stickerColor']) if (!/^#[0-9a-f]{6}$/i.test(out[k])) out[k] = DEFAULTS[k];
+  if (!Object.hasOwn(WRAPS, out.vinyl) && ![...PLAIN_VINYLS, 'factory'].includes(out.vinyl)) out.vinyl = out.vinyl === 'line' ? 'stripes' : 'none'; // a pattern taken out of the game, from a saved car, a code or an older client
+  for (const k of Object.keys(CHOICES)) if (!CHOICES[k].includes(out[k])) out[k] = DEFAULTS[k];
+  for (const k of [...WRAP_KEYS, 'color2', 'rimColor', 'caliper', 'stickerColor']) if (!/^#[0-9a-f]{6}$/i.test(out[k])) out[k] = DEFAULTS[k];
   out.raceNum = Math.max(0, Math.min(99, Math.round(out.raceNum) || 0));
   if (!MODEL_LIST.some((m) => m[0] === out.model)) out.model = 'raven';
+  const S = GLB_CARS[out.model];
+  if (S && !out.tuned) Object.assign(out, factoryLook(out.model));
+  if (!S) { for (const k of ['rimStyle', 'spoiler', 'vinyl']) if (out[k] === 'factory') out[k] = DEFAULTS[k]; }
+  else if (out.vinyl === 'factory' && !S.livery) out.vinyl = 'none';
   return out;
 };
 const readStore = () => { try { const r = localStorage.getItem(STORE_KEY); return r ? clean(JSON.parse(r)) : null; } catch (e) { return null; } };
@@ -86,6 +109,7 @@ const KITS = [
   ['Time Attack', 'Huge splitter, louvers, swan-neck wing, roof fins.', { fbumper: 'track', rbumper: 'track', skirt: 'aero', width: 'wide', hood: 'louvers', spoiler: 'swan', roof: 'vortex', mirrors: 'aero', fenderVents: true }]
 ];
 function groupsFor(t) {
+  const F = GLB_CARS[cfg.model]; // a car with parts of its own
   const P = (title, key, opts) => ({ type: 'pills', title, key, opts });
   const S = (title, key, opts) => ({ type: 'swatch', title, key, opts });
   // the colours of the fitted wrap's sets come first in its lists
@@ -98,6 +122,10 @@ function groupsFor(t) {
     P('Fenders', 'width', [['stock', 'Stock'], ['wide', 'Riveted widebody'], ['over', 'Bolt-on overfenders']]),
     P('Fender vents', 'fenderVents', [[false, 'None'], [true, 'Vented']]),
     P('Exhaust', 'exhaust', [['single', 'Single'], ['dual', 'Dual'], ['quad', 'Quad'], ['center', 'Center exit']])
+  ];
+  if (t === 'aero' && F) return [
+    P('Spoiler', 'spoiler', [['factory', 'Original'], ['none', 'None'], ['lip', 'Trunk lip'], ['duck', 'Ducktail'], ['gt', 'GT wing'], ['swan', 'Swan-neck'], ['tri', 'Twin-element']]),
+    ...(['gt', 'swan', 'tri'].includes(cfg.spoiler) || (F.wingPaint && cfg.spoiler === 'factory' && cfg.vinyl !== 'factory') ? [P('Wing finish', 'wingColor', [['carbon', 'Carbon'], ['body', 'Body color']])] : [])
   ];
   if (t === 'aero') return [
     P('Spoiler', 'spoiler', [['none', 'None'], ['lip', 'Trunk lip'], ['duck', 'Ducktail'], ['roof', 'Roof spoiler'], ['gt', 'GT wing'], ['swan', 'Swan-neck'], ['tri', 'Twin-element']]),
@@ -112,24 +140,23 @@ function groupsFor(t) {
     S('Chameleon flip color', 'color2', [['#2a6cff', 'Blue'], ['#2ee6d6', 'Cyan'], ['#9b5cff', 'Violet'], ['#ff3da8', 'Pink'], ['#ffb300', 'Gold'], ['#3bd16f', 'Green']])
   ];
   if (t === 'vinyl') return [
-    P('Pattern', 'vinyl', [['none', 'None', 'Plain paint.'], ...Object.entries(WRAPS).map(([id, w]) => [id, w.name, w.desc]), ['stripes', 'Racing stripes', 'Two stripes over the hood, roof and trunk.'], ['twotone', 'Two-tone', 'The lower half in a second color.']]),
-    ...(W ? [{ type: 'sets', title: 'Color set' }, S('Body color', 'color', setCols('color', BODY_COLS)), ...W.slots.map((title, i) => S(title, WRAP_KEYS[i + 1], setCols(WRAP_KEYS[i + 1], VINYL_COLS)))] : cfg.vinyl !== 'none' ? [S('Pattern color', 'vinylColor', VINYL_COLS)] : []),
+    P('Pattern', 'vinyl', [...(F && F.livery ? [['factory', 'Original livery', 'The paint this car came with.']] : []), ['none', 'None', 'Plain paint.'], ...Object.entries(WRAPS).map(([id, w]) => [id, w.name, w.desc]), ['stripes', 'Racing stripes', 'Two stripes over the hood, roof and trunk.'], ['twotone', 'Two-tone', 'The lower half in a second color.']]),
+    ...(W ? [{ type: 'sets', title: 'Color set' }, S('Body color', 'color', setCols('color', BODY_COLS)), ...W.slots.map((title, i) => S(title, WRAP_KEYS[i + 1], setCols(WRAP_KEYS[i + 1], VINYL_COLS)))] : !['none', 'factory'].includes(cfg.vinyl) ? [S('Pattern color', 'vinylColor', VINYL_COLS)] : []),
     ...(cfg.vinyl === 'race' ? [{ type: 'number', title: 'Race number' }] : []),
-    { type: 'sticker' },
-    S('Decal color', 'stickerColor', VINYL_COLS)
+    ...(cfg.vinyl === 'factory' ? [] : [{ type: 'sticker' }, S('Decal color', 'stickerColor', VINYL_COLS)])
   ];
   if (t === 'wheels') return [
-    P('Rim style', 'rimStyle', [['classic', 'Five-spoke'], ['six', 'Twin-spoke'], ['mesh', 'Mesh'], ['y', 'Turbine'], ['aero', 'Aero'], ['deep', 'Deep dish']]),
-    P('Size', 'rimSize', [[17, '17"'], [18, '18"'], [19, '19"'], [20, '20"']]),
-    S('Rim color', 'rimColor', [['#c9ced6', 'Silver'], ['#3a3d45', 'Gunmetal'], ['#16171b', 'Black'], ['#c9a227', 'Gold'], ['#8c5a2b', 'Bronze'], ['#ededed', 'White'], ['#c8202e', 'Red'], ['#2ec4e6', 'Cyan']]),
-    S('Brake caliper', 'caliper', [['#e0262f', 'Red'], ['#ffcc00', 'Yellow'], ['#2a6cff', 'Blue'], ['#3bd16f', 'Green'], ['#ff3da8', 'Pink'], ['#1a1a1a', 'Black']])
+    P('Rim style', 'rimStyle', [...(F ? [['factory', 'Original']] : []), ['classic', 'Five-spoke'], ['six', 'Twin-spoke'], ['mesh', 'Mesh'], ['y', 'Turbine'], ['aero', 'Aero'], ['deep', 'Deep dish']]),
+    ...(cfg.rimStyle === 'factory' ? [] : [P('Size', 'rimSize', [[17, '17"'], [18, '18"'], [19, '19"'], [20, '20"']])]),
+    ...(cfg.rimStyle === 'factory' && !(F && F.rim) ? [] : [S('Rim color', 'rimColor', [['#c9ced6', 'Silver'], ['#3a3d45', 'Gunmetal'], ['#16171b', 'Black'], ['#c9a227', 'Gold'], ['#8c5a2b', 'Bronze'], ['#ededed', 'White'], ['#c8202e', 'Red'], ['#2ec4e6', 'Cyan']])]),
+    ...(cfg.rimStyle === 'factory' && !(F && F.caliper) ? [] : [S('Brake caliper', 'caliper', [['#e0262f', 'Red'], ['#ffcc00', 'Yellow'], ['#ff6a1a', 'Orange'], ['#9be22d', 'Lime'], ['#2a6cff', 'Blue'], ['#3bd16f', 'Green'], ['#ff3da8', 'Pink'], ['#1a1a1a', 'Black']])])
   ];
   if (t === 'lights') return [
     S('Underglow', 'neon', [['off', 'Off'], ['#2ee6d6', 'Cyan'], ['#ff3da8', 'Pink'], ['#3d7bff', 'Blue'], ['#9b5cff', 'Violet'], ['#3bff8a', 'Green'], ['#ff3b3b', 'Red'], ['#ffffff', 'White']]),
     P('Headlights', 'lightsOn', [[false, 'Off'], [true, 'On']]),
     P('Headlight color', 'headlight', [['white', 'White'], ['xenon', 'Xenon'], ['amber', 'Amber']]),
-    P('Taillights', 'taillight', [['red', 'Red'], ['smoke', 'Smoked'], ['led', 'LED bar']]),
-    P('Window tint', 'tint', [['none', 'None'], ['light', 'Light'], ['dark', 'Dark'], ['limo', 'Limo']])
+    ...(F ? [] : [P('Taillights', 'taillight', [['red', 'Red'], ['smoke', 'Smoked'], ['led', 'LED bar']])]),
+    ...(F && !F.glass ? [] : [P('Window tint', 'tint', [['none', 'None'], ['light', 'Light'], ['dark', 'Dark'], ['limo', 'Limo']])])
   ];
   return [
     P('Engine', 'engine', [[0, 'Stock'], [1, 'Stage 1'], [2, 'Stage 2'], [3, 'Stage 3'], [4, 'Stage 4']]),
@@ -149,12 +176,12 @@ function groupsFor(t) {
 function stats(c) {
   const B = modelOf(c).base;
   const hp = B.hp + [0, 40, 90, 160, 300][c.engine] + ({ none: 0, small: 50, big: 110 })[c.turbo];
-  const weight = B.weight + ({ stock: 0, wide: 25, over: 15 })[c.width] + ({ none: 0, lip: 2, duck: 4, roof: 3, gt: 12, swan: 11, tri: 15 })[c.spoiler] - (c.hood === 'carbon' || c.hood === 'vents' ? 12 : 0)
+  const weight = B.weight + ({ stock: 0, wide: 25, over: 15 })[c.width] + ({ none: 0, lip: 2, duck: 4, roof: 3, gt: 12, swan: 11, tri: 15 })[wingOf(c)] - (c.hood === 'carbon' || c.hood === 'vents' ? 12 : 0)
     + ({ stock: 0, sport: 6, carbon: 2, aero: 4 })[c.skirt] + ({ stock: 0, street: 2, sport: 4, aggr: 6, track: 9 })[c.fbumper] + ({ none: 0, scoop: 3, vortex: 1, louvers: 4 })[c.roof] + (c.turbo !== 'none' ? 15 : 0);
   const gear = ({ stock: 0, sport: 1, race: 2 })[c.gearbox], tire = ({ street: 0, sport: 1, slick: 2 })[c.tires];
   const t100 = 1.6 + 5.2 * Math.pow((weight / hp) / 6.944, 0.75) - [0, 0.15, 0.3][gear] - [0, 0.15, 0.35][tire] - [0, 0.3, 0.55][c.nitro];
   const vmax = topSpeed(c, hp, weight);
-  const handling = Math.min(100, 40 + B.handling + ({ stock: 0, sport: 20, stance: 12 })[c.susp] + [0, 12, 22][tire] + ({ none: 0, lip: 2, duck: 5, roof: 3, gt: 12, swan: 14, tri: 15 })[c.spoiler] + ({ stock: 0, wide: 6, over: 5 })[c.width]
+  const handling = Math.min(100, 40 + B.handling + ({ stock: 0, sport: 20, stance: 12 })[c.susp] + [0, 12, 22][tire] + ({ none: 0, lip: 2, duck: 5, roof: 3, gt: 12, swan: 14, tri: 15 })[wingOf(c)] + ({ stock: 0, wide: 6, over: 5 })[c.width]
     + ({ stock: 0, street: 1, sport: 2, aggr: 3, track: 6 })[c.fbumper] + (c.rbumper === 'track' || c.rbumper === 'diff' ? 2 : 0) + (c.roof === 'vortex' ? 2 : 0) + ({ 17: 0, 18: 2, 19: 4, 20: 5 })[c.rimSize]);
   const braking = Math.min(100, 40 + ({ stock: 0, sport: 25, ceramic: 45 })[c.brakes] + [0, 8, 15][tire]);
   const cl = (v) => Math.max(3, Math.min(100, Math.round(v)));

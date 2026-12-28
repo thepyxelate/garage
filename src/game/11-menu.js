@@ -1,5 +1,7 @@
 /* ================= menu UI ================= */
 const SECTIONS = [['roam', 'Free roam'], ['race', 'Drag race'], ['car', 'Car'], ['kits', 'Body kits'], ['body', 'Body'], ['aero', 'Aero'], ['paint', 'Paint'], ['vinyl', 'Vinyl'], ['wheels', 'Wheels'], ['lights', 'Lights'], ['perf', 'Performance'], ['dyno', 'Dyno'], ['loc', 'Location'], ['import', 'My car (.glb)'], ['save', 'Save & share']];
+// a .glb car has its own bumpers, skirts and fenders
+const sections = () => (GLB_CARS[cfg.model] ? SECTIONS.filter(([id]) => id !== 'kits' && id !== 'body') : SECTIONS);
 const VISUAL_ONLY = ['bov', 'color', 'color2', 'finish', 'vinyl', 'vinylColor', 'vinylColor2', 'vinylColor3', 'raceNum', 'sticker', 'stickerColor', 'rimColor', 'caliper', 'tint', 'neon', 'headlight', 'lightsOn', 'engine', 'turbo', 'nitro', 'gearbox', 'tires', 'finalDrive', 'ecu', 'nitroTune'];
 let toastTimer = 0;
 function say(text, bad = false) {
@@ -46,21 +48,28 @@ const valueLabel = (g) => {
   return i < 0 ? (g.type === 'kits' || g.type === 'sets' ? 'Custom' : '') : optsOf(g)[i].label;
 };
 const nav = { level: 0, s: 0, g: 0, o: 0, orig: null };
-const curGroups = () => groupsOf(SECTIONS[nav.s][0]);
+const curGroups = () => groupsOf(sections()[nav.s][0]);
 const curGroup = () => curGroups()[nav.g];
 
-function refresh(keys) { updateMaterials(); if (keys.some((k) => !VISUAL_ONLY.includes(k))) rebuildCar(); renderStats(); }
+function refresh(keys) { updateMaterials(); if (keys.some((k) => !VISUAL_ONLY.includes(k) || (k === 'vinyl' && GLB_CARS[cfg.model]))) rebuildCar(); renderStats(); }
 // A wrap comes with its first colour set, body included. Leaving the wraps brings back the paint from before, unless the body was repainted meanwhile.
-let plainPaint = null;
+const plainPaint = {}; // per car, see slotOf
 function vinylParts(id) {
-  const from = WRAPS[cfg.vinyl];
-  if (WRAPS[id]) { if (!from) plainPaint = { color: cfg.color, vinylColor: cfg.vinylColor }; return { vinyl: id, ...wrapSet(id, 0) }; }
-  if (!from || !plainPaint) return { vinyl: id };
-  return { vinyl: id, vinylColor: plainPaint.vinylColor, color: from.sets.some((s) => s[1] === cfg.color) ? plainPaint.color : cfg.color };
+  const from = WRAPS[cfg.vinyl], slot = slotOf(cfg.model), was = plainPaint[slot];
+  if (WRAPS[id]) { if (!from) plainPaint[slot] = { color: cfg.color, vinylColor: cfg.vinylColor }; return { vinyl: id, ...wrapSet(id, 0) }; }
+  if (!from || !was) return { vinyl: id };
+  return { vinyl: id, vinylColor: was.vinylColor, color: from.sets.some((s) => s[1] === cfg.color) ? was.color : cfg.color };
+}
+// The four cars of our own share one look, as they always did; each .glb car has its own and gets it back when you return to it.
+const slotOf = (id) => (GLB_CARS[id] ? id : 'own'), carLooks = {};
+function modelParts(id) {
+  const from = slotOf(cfg.model), to = slotOf(id); if (from === to) return { model: id };
+  carLooks[from] = pickKeys(cfg, [...PER_CAR, 'tuned']); return { model: id, ...(carLooks[to] || factoryLook(id)) };
 }
 function applyOption(g, i) {
   const o = optsOf(g)[i]; if (!o) return;
-  const parts = g.key === 'vinyl' ? (o.val === cfg.vinyl ? {} : vinylParts(o.val)) : o.parts;
+  const parts = g.key === 'vinyl' ? (o.val === cfg.vinyl ? {} : vinylParts(o.val)) : g.key === 'model' ? modelParts(o.val)
+    : cfg.vinyl === 'factory' && ['color', 'color2', 'finish'].includes(g.key) ? { [g.key]: o.val, vinyl: 'none' } : o.parts; // a colour is picked: off with the original livery
   if (parts) { Object.assign(cfg, parts); refresh(Object.keys(parts)); }
   else if (g.type === 'loc') setLocation(o.val);
   else { cfg[g.key] = o.val; refresh([g.key]); }
@@ -93,7 +102,7 @@ const skewBtn = (label, cls, fn) => { const b = el('button', 'btn' + (cls ? ' ' 
 
 function render() {
   const m1 = $('m1'); m1.replaceChildren(); m1.classList.toggle('dim', nav.level > 0);
-  SECTIONS.forEach(([, label], i) => {
+  sections().forEach(([, label], i) => {
     const b = menuItem(label);
     if (i === nav.s) { b.classList.add(nav.level === 0 ? 'cur' : 'trail'); b.setAttribute('aria-current', 'true'); }
     b.onclick = () => { if (nav.orig !== null) nav.orig = null; nav.s = i; enterSection(); render(); };
@@ -209,7 +218,7 @@ function renderStats() {
 }
 const encode = (c) => btoa(unescape(encodeURIComponent(JSON.stringify({ ...c, custom: false }))));
 const decode = (s) => JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
-const loadCfg = (c, msg) => { cfg = clean(c); if (!customCar) cfg.custom = false; updateMaterials(); rebuildCar(); renderStats(); render(); say(msg); };
+const loadCfg = (c, msg) => { const at = sections()[nav.s][0]; cfg = clean(c); nav.s = Math.max(0, sections().findIndex((s) => s[0] === at)); if (!customCar) cfg.custom = false; updateMaterials(); rebuildCar(); renderStats(); render(); say(msg); };
 
 window.addEventListener('keydown', (e) => {
   if ($('stage').classList.contains('racing') || $('stage').classList.contains('roaming')) return;
@@ -221,7 +230,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key; let handled = true;
-  const S = SECTIONS.length, G = curGroups().length;
+  const S = sections().length, G = curGroups().length;
   if (nav.level === 0) {
     if (k === 'ArrowDown') nav.s = (nav.s + 1) % S;
     else if (k === 'ArrowUp') nav.s = (nav.s - 1 + S) % S;
